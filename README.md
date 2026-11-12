@@ -1,4 +1,4 @@
-# SRS STORE + SIEM Lab
+# SRS-STORE-SIEM: SRS STORE + SIEM Lab
 
 Project ini menjalankan dua aplikasi terpisah dalam satu Docker Compose:
 

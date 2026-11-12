@@ -15,3 +15,9 @@ config/wazuh_indexer_ssl_certs/*
 !config/wazuh_indexer_ssl_certs/.gitkeep
 config/wazuh_indexer/internal_users.yml
 config/wazuh_dashboard/wazuh.yml
+
+# Object file
+*.o
+
+# Ada Library Information
+*.ali

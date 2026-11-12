@@ -1,0 +1,11 @@
+.env
+.git
+.venv
+__pycache__
+*.py[cod]
+app.db
+security.log
+data
+store-data
+store/test_*.py
+config/wazuh_indexer_ssl_certs

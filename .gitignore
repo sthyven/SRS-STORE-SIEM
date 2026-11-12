@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.py[cod]
+app.db
+store-data/
+security.log
+*.db-journal
+*.db-shm
+*.db-wal
+data/
+config/wazuh_indexer_ssl_certs/*
+!config/wazuh_indexer_ssl_certs/.gitkeep
+config/wazuh_indexer/internal_users.yml
+config/wazuh_dashboard/wazuh.yml

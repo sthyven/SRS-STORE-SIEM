@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" fill="none">
+  <rect width="800" height="600" fill="#e5e8dc"/>
+  <circle cx="400" cy="295" r="205" stroke="#c7d0c3" stroke-width="2"/>
+  <circle cx="400" cy="295" r="160" stroke="#c7d0c3" stroke-width="1"/>
+  <path d="M167 436h466" stroke="#81917f" stroke-width="4" stroke-linecap="round"/>
+  <path d="M263 419V243c0-12 10-22 22-22h230c12 0 22 10 22 22v176" fill="#3c5445"/>
+  <path d="M280 242h240v155H280z" fill="#dbe3d3"/>
+  <path d="M319 276h162v85H319z" fill="#b9c9b8"/>
+  <path d="M302 416h202l23 24H279z" fill="#435a49"/>
+  <path d="M312 397h184v18H312z" fill="#9eaf9d"/>
+  <path d="M336 402h131" stroke="#e8ecdf" stroke-width="2" stroke-dasharray="4 7"/>
+  <path d="M365 456h70l18 13H347z" fill="#516653"/>
+  <text x="400" y="525" fill="#66796a" font-family="Georgia,serif" font-size="17" text-anchor="middle" letter-spacing="3">OBJECTS FOR THE DESK</text>
+</svg>

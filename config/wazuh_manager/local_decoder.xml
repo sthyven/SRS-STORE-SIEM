@@ -1,0 +1,5 @@
+<decoder name="srs-nginx-access">
+  <program_name>nginx_access</program_name>
+  <regex type="pcre2">^(\S+) \S+ \S+ \[[^\]]+\] "(\S+) ([^ ]+)[^"]*" ([0-9]{3})</regex>
+  <order>srcip,action,url,status</order>
+</decoder>

@@ -1,0 +1,817 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#111916" />
+  <title>SRS STORE — Security Operations</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --canvas: #111916;
+      --sidebar: #151e1a;
+      --panel: #19231e;
+      --panel-raised: #1d2923;
+      --line: #2b3931;
+      --text: #eef2ec;
+      --muted: #9aa79d;
+      --quiet: #6f7d73;
+      --green: #9cc9a5;
+      --green-strong: #65a577;
+      --amber: #e2b875;
+      --red: #e17f72;
+      --blue: #94b5ca;
+      --radius: 9px;
+      font-family: Inter, "Segoe UI", Arial, sans-serif;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { min-width: 320px; min-height: 100vh; margin: 0; background: var(--canvas); color: var(--text); }
+    button, input, select { font: inherit; }
+    button { color: inherit; }
+    button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible {
+      outline: 2px solid var(--green); outline-offset: 3px;
+    }
+    .hidden { display: none !important; }
+    .eyebrow { color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+    .auth-screen {
+      display: grid; min-height: 100vh; grid-template-columns: minmax(0, 1fr) minmax(340px, 430px);
+      background: radial-gradient(ellipse at 18% 82%, #20362a 0, transparent 37%), var(--canvas);
+    }
+    .auth-intro { display: flex; flex-direction: column; justify-content: space-between; padding: 48px clamp(28px, 7vw, 100px); }
+    .brand { display: flex; align-items: center; gap: 12px; color: var(--text); font-size: 16px; font-weight: 750; letter-spacing: .08em; }
+    .brand-mark {
+      display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid #55735e;
+      border-radius: 50%; color: var(--green); font-family: Georgia, serif; font-size: 15px;
+    }
+    .auth-story { max-width: 630px; margin: auto 0; padding: 75px 0; }
+    .auth-story .eyebrow { color: var(--green); }
+    .auth-story h1 { max-width: 580px; margin: 20px 0 16px; font: 400 clamp(42px, 6vw, 72px)/1.02 Georgia, "Times New Roman", serif; letter-spacing: -.055em; }
+    .auth-story p { max-width: 480px; color: #b2bdb4; font-size: 15px; line-height: 1.8; }
+    .auth-story .rule { width: 46px; height: 1px; margin: 32px 0; background: #68866e; }
+    .auth-foot { color: var(--quiet); font-size: 11px; letter-spacing: .05em; }
+    .auth-side { display: grid; place-items: center; padding: 32px; border-left: 1px solid #25332b; background: rgba(15, 22, 18, .62); }
+    .auth-card { width: min(100%, 360px); }
+    .auth-card .eyebrow { color: var(--green); }
+    .auth-card h2 { margin: 12px 0 7px; font: 400 31px/1.15 Georgia, "Times New Roman", serif; letter-spacing: -.04em; }
+    .auth-card > p { margin: 0 0 27px; color: var(--muted); font-size: 13px; line-height: 1.65; }
+    .field { margin: 17px 0; }
+    .field label { display: block; margin-bottom: 8px; color: #c4cdc5; font-size: 12px; font-weight: 600; }
+    .field input, .field select {
+      width: 100%; height: 44px; padding: 0 12px; border: 1px solid #34463a; border-radius: 5px;
+      background: #121b16; color: var(--text);
+    }
+    .field input::placeholder { color: #718076; }
+    .button {
+      display: inline-flex; min-height: 40px; align-items: center; justify-content: center; gap: 8px;
+      padding: 0 14px; border: 1px solid transparent; border-radius: 5px; background: transparent;
+      cursor: pointer; font-size: 12px; font-weight: 650; transition: background .16s ease, border-color .16s ease;
+    }
+    .button:disabled { cursor: wait; opacity: .62; }
+    .button-primary { background: #50795b; color: #f7fbf6; }
+    .button-primary:hover:not(:disabled) { background: #63916d; }
+    .button-subtle { border-color: #3a4b40; color: #d3dbd4; }
+    .button-subtle:hover { background: #25342b; }
+    .button-danger { border-color: #623e38; color: #e7a095; }
+    .button-danger:hover { background: #392722; }
+    .button-wide { width: 100%; margin-top: 6px; }
+    .auth-switch { margin-top: 20px; color: var(--muted); font-size: 12px; text-align: center; }
+    .text-button { padding: 0; border: 0; background: transparent; color: var(--green); cursor: pointer; font-weight: 650; }
+    .text-button:hover { text-decoration: underline; text-underline-offset: 3px; }
+    .auth-notice { min-height: 18px; margin-top: 12px; color: var(--red); font-size: 12px; }
+
+    .app-shell { display: grid; min-height: 100vh; grid-template-columns: 228px minmax(0, 1fr); }
+    .sidebar {
+      position: sticky; top: 0; display: flex; height: 100vh; flex-direction: column;
+      padding: 23px 15px 16px; border-right: 1px solid #26342c; background: var(--sidebar);
+    }
+    .sidebar .brand { padding: 0 11px 26px; }
+    .sidebar-label { padding: 15px 11px 8px; color: #75847a; font-size: 9px; font-weight: 700; letter-spacing: .13em; }
+    .nav-list { display: grid; gap: 4px; }
+    .nav-item {
+      display: flex; width: 100%; min-height: 39px; align-items: center; gap: 11px; padding: 0 11px;
+      border: 1px solid transparent; border-radius: 5px; background: transparent; color: #a7b2a9;
+      cursor: pointer; text-align: left; font-size: 12px;
+    }
+    .nav-item:hover { background: #1d2922; color: var(--text); }
+    .nav-item.active { border-color: #344c3a; background: #203128; color: #c2dec6; }
+    .nav-symbol { display: grid; width: 17px; place-items: center; color: #829589; font-size: 15px; }
+    .sidebar-spacer { flex: 1; }
+    .network-note { margin: 14px 5px; padding: 12px; border: 1px solid #2d3d33; border-radius: 6px; background: #18231d; }
+    .network-note strong { display: block; margin: 0 0 6px; color: #d5e0d6; font-size: 11px; }
+    .network-note span { color: #829087; font-size: 10px; line-height: 1.5; }
+    .sidebar-user { display: flex; align-items: center; gap: 10px; padding: 12px 8px 0; border-top: 1px solid #2b3931; }
+    .user-mark { display: grid; width: 29px; height: 29px; place-items: center; border-radius: 50%; background: #354d3b; color: #d1e5d3; font-size: 11px; font-weight: 700; }
+    .user-meta { min-width: 0; flex: 1; }
+    .user-meta strong { display: block; overflow: hidden; color: #dce5dd; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+    .user-meta span { color: #86948a; font-size: 10px; }
+    .logout-button { padding: 6px; border: 0; background: transparent; color: #87958a; cursor: pointer; font-size: 11px; }
+    .logout-button:hover { color: var(--text); }
+
+    .workspace { min-width: 0; }
+    .topbar {
+      position: sticky; top: 0; z-index: 4; display: flex; height: 62px; align-items: center;
+      justify-content: space-between; padding: 0 30px; border-bottom: 1px solid #26342c;
+      background: rgba(17, 25, 22, .96);
+    }
+    .breadcrumb { color: #859288; font-size: 11px; }
+    .breadcrumb strong { color: #dce5dc; font-weight: 600; }
+    .topbar-right { display: flex; align-items: center; gap: 14px; }
+    .clock { color: #87948b; font-variant-numeric: tabular-nums; font-size: 11px; }
+    .role-tag { padding: 5px 8px; border: 1px solid #34463a; border-radius: 3px; color: #b5c8b8; font-size: 9px; letter-spacing: .06em; text-transform: uppercase; }
+    .mobile-brand { display: none; }
+    .mobile-logout { display: none; }
+    .content { width: min(100%, 1440px); margin: 0 auto; padding: 29px 30px 50px; }
+    .page-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-bottom: 23px; }
+    .page-heading .eyebrow { color: var(--green); }
+    .page-heading h1 { margin: 8px 0 6px; font: 400 clamp(27px, 3vw, 37px)/1.12 Georgia, "Times New Roman", serif; letter-spacing: -.045em; }
+    .page-heading p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+    .heading-actions { display: flex; align-items: center; gap: 9px; }
+    .system-pill { display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; border: 1px solid #35443a; border-radius: 4px; color: #c1ccc2; font-size: 10px; white-space: nowrap; }
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: #68766d; }
+    .status-dot.connected { background: #7db78a; box-shadow: 0 0 0 3px rgba(125,183,138,.12); }
+    .status-dot.waiting, .status-dot.not_configured { background: #d1a96b; }
+    .status-dot.error { background: #db776d; }
+    .metrics-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 13px; }
+    .metric-card { min-height: 112px; padding: 17px 18px; border: 1px solid #2b3931; border-radius: var(--radius); background: var(--panel); }
+    .metric-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: #9aa79d; font-size: 10px; }
+    .metric-mark { color: #849589; font-size: 14px; }
+    .metric-value { margin-top: 13px; color: #f0f3ee; font-size: 27px; font-weight: 600; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+    .metric-foot { margin-top: 4px; color: #829087; font-size: 10px; }
+    .metric-card.critical .metric-value { color: #e79a8d; }
+    .metric-card.high .metric-value { color: #e2ba7e; }
+    .dashboard-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, .9fr); gap: 13px; margin-bottom: 13px; }
+    .panel { min-width: 0; border: 1px solid #2b3931; border-radius: var(--radius); background: var(--panel); }
+    .panel-header { display: flex; min-height: 57px; align-items: center; justify-content: space-between; gap: 15px; padding: 0 17px; border-bottom: 1px solid #2b3931; }
+    .panel-title { color: #e3e9e3; font-size: 12px; font-weight: 650; }
+    .panel-subtitle { margin-top: 4px; color: #829087; font-size: 10px; }
+    .panel-body { padding: 16px 17px; }
+    .chart-legend { display: flex; align-items: center; gap: 14px; color: #87958b; font-size: 9px; }
+    .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+    .legend-swatch { width: 6px; height: 6px; border-radius: 50%; background: var(--green-strong); }
+    .legend-swatch.alert { background: var(--amber); }
+    .activity-chart { display: grid; height: 142px; grid-template-columns: repeat(12, 1fr); align-items: end; gap: 8px; padding: 8px 2px 0; }
+    .chart-column { display: flex; height: 100%; flex-direction: column; align-items: center; justify-content: flex-end; gap: 8px; }
+    .bar-track { display: flex; width: 100%; height: 112px; align-items: flex-end; justify-content: center; }
+    .bar { width: min(16px, 68%); min-height: 2px; border-radius: 3px 3px 0 0; background: #527d5c; opacity: .85; transition: height .25s ease; }
+    .bar.has-alert { background: #c59b5c; }
+    .chart-label { color: #748278; font-size: 8px; font-variant-numeric: tabular-nums; }
+    .chart-empty { display: grid; height: 112px; place-items: center; color: #859188; font-size: 11px; }
+    .source-list { display: grid; gap: 0; }
+    .source-row { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid #29372f; }
+    .source-row:last-child { border-bottom: 0; padding-bottom: 0; }
+    .source-icon { display: grid; width: 29px; height: 29px; flex: 0 0 auto; place-items: center; border: 1px solid #34443a; border-radius: 5px; color: #b4c6b7; font-size: 11px; }
+    .source-copy { min-width: 0; flex: 1; }
+    .source-copy strong { display: block; color: #dce4dd; font-size: 10px; font-weight: 600; }
+    .source-copy span { display: block; overflow: hidden; margin-top: 4px; color: #849188; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+    .source-state { display: inline-flex; align-items: center; gap: 6px; color: #8d9b91; font-size: 9px; white-space: nowrap; }
+    .source-state .status-dot { width: 6px; height: 6px; }
+    .table-panel { margin-bottom: 13px; }
+    .table-tools { display: flex; align-items: center; gap: 8px; }
+    .table-tools select, .table-tools input {
+      height: 31px; padding: 0 9px; border: 1px solid #34443a; border-radius: 4px; background: #141d18; color: #cbd4cc; font-size: 10px;
+    }
+    .table-tools input { width: 165px; }
+    .table-tools input::placeholder { color: #718076; }
+    .table-wrap { overflow: auto; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th { padding: 10px 15px; color: #849188; font-size: 9px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+    td { padding: 12px 15px; border-top: 1px solid #28362e; color: #c9d2ca; font-size: 10px; vertical-align: middle; }
+    tbody tr { transition: background .14s ease; }
+    tbody tr:hover { background: #1e2b23; }
+    .event-row { cursor: pointer; }
+    .time-cell { color: #8b998f; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .event-title { display: block; max-width: 420px; overflow: hidden; color: #dce4dd; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
+    .event-meta { display: block; margin-top: 4px; color: #7e8d82; font-size: 9px; }
+    .ip-cell { color: #aec4b1; font-family: Consolas, monospace; white-space: nowrap; }
+    .severity {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 7px; border: 1px solid #34443a;
+      border-radius: 3px; color: #bac6bc; font-size: 9px; text-transform: uppercase; white-space: nowrap;
+    }
+    .severity::before { width: 5px; height: 5px; border-radius: 50%; background: #849188; content: ""; }
+    .severity.critical { border-color: #68443e; color: #e8a196; }
+    .severity.critical::before { background: var(--red); }
+    .severity.high { border-color: #65543d; color: #e3c18d; }
+    .severity.high::before { background: var(--amber); }
+    .severity.medium { border-color: #40564a; color: #b3cdb7; }
+    .severity.medium::before { background: var(--green); }
+    .severity.low { color: #9eaaa1; }
+    .empty-state { padding: 34px 18px; color: #8c998f; font-size: 11px; text-align: center; }
+    .empty-state strong { display: block; margin-bottom: 6px; color: #c5d0c7; font-size: 12px; font-weight: 600; }
+    .alert-detail { padding: 0; }
+    .detail-content { padding: 20px; }
+    .detail-content dl { display: grid; grid-template-columns: 120px minmax(0,1fr); gap: 11px; margin: 0; font-size: 11px; }
+    .detail-content dt { color: #859289; }
+    .detail-content dd { margin: 0; color: #d2dbd3; overflow-wrap: anywhere; }
+    .log-block { max-height: 180px; overflow: auto; margin: 16px 0 0; padding: 12px; border: 1px solid #2b3931; border-radius: 4px; background: #121a15; color: #aebdb0; font: 10px/1.65 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .response-grid { display: grid; grid-template-columns: minmax(260px, .8fr) minmax(0, 1.4fr); gap: 13px; }
+    .response-state { display: flex; align-items: flex-start; gap: 12px; padding: 15px; border: 1px solid #304136; border-radius: 6px; background: #1b2a20; }
+    .response-state.disabled { border-color: #4a4331; background: #29261d; }
+    .response-state strong { display: block; margin-bottom: 5px; color: #d9e6da; font-size: 12px; }
+    .response-state p { margin: 0; color: #95a399; font-size: 10px; line-height: 1.6; }
+    .block-form { display: flex; gap: 8px; margin-top: 15px; }
+    .block-form input { min-width: 0; flex: 1; height: 37px; padding: 0 10px; border: 1px solid #34443a; border-radius: 4px; background: #121a15; color: var(--text); font: 11px Consolas, monospace; }
+    .disclaimer { margin: 11px 0 0; color: #849188; font-size: 9px; line-height: 1.6; }
+    .callout {
+      margin: 0 0 13px; padding: 12px 15px; border: 1px solid #554b34; border-radius: 5px;
+      background: #252319; color: #c7b992; font-size: 10px; line-height: 1.6;
+    }
+    .toast-region { position: fixed; top: 75px; right: 20px; z-index: 20; display: grid; width: min(360px, calc(100vw - 32px)); gap: 8px; }
+    .toast { padding: 12px 14px; border: 1px solid #405045; border-left: 3px solid var(--green-strong); border-radius: 5px; background: #1b2720; box-shadow: 0 12px 35px #0005; color: #dce6dd; font-size: 11px; }
+    .toast.error { border-left-color: var(--red); }
+    .toast.info { border-left-color: var(--blue); }
+    .loading { color: #859188; }
+    .muted { color: var(--muted); }
+    .view { display: none; }
+    .view.active { display: block; }
+    @media (max-width: 1050px) {
+      .metrics-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+      .dashboard-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 700px) {
+      .auth-screen { grid-template-columns: 1fr; }
+      .auth-intro { min-height: 270px; padding: 25px 22px 0; }
+      .auth-story { padding: 45px 0 25px; }
+      .auth-story h1 { font-size: 43px; }
+      .auth-foot { display: none; }
+      .auth-side { padding: 28px 22px 40px; border-top: 1px solid #25332b; border-left: 0; }
+      .app-shell { display: block; }
+      .sidebar { position: fixed; z-index: 7; top: auto; right: 0; bottom: 0; left: 0; display: block; width: 100%; height: auto; padding: 0; border-top: 1px solid #34443a; border-right: 0; background: #151e1a; }
+      .sidebar .brand, .sidebar-label, .sidebar-spacer, .network-note, .sidebar-user { display: none; }
+      .nav-list { grid-template-columns: repeat(4, 1fr); gap: 0; }
+      .nav-item { min-height: 58px; flex-direction: column; justify-content: center; gap: 3px; border: 0; border-radius: 0; padding: 4px 2px; font-size: 9px; text-align: center; }
+      .nav-item.active { border-top: 2px solid var(--green-strong); border-radius: 0; background: #1e2b23; }
+      .nav-symbol { height: 19px; font-size: 15px; }
+      .topbar { height: 54px; padding: 0 16px; }
+      .mobile-brand { display: inline; margin-right: 8px; color: var(--green); font-weight: 750; letter-spacing: .06em; }
+      .mobile-logout { display: inline-flex; min-height: 31px; padding: 0 9px; color: #c5d0c7; font-size: 10px; }
+      .breadcrumb { display: flex; align-items: center; }
+      .clock, .role-tag { display: none; }
+      .content { padding: 22px 14px 83px; }
+      .page-heading { align-items: flex-start; flex-direction: column; gap: 14px; }
+      .heading-actions { width: 100%; justify-content: space-between; }
+      .metrics-grid { gap: 8px; }
+      .metric-card { min-height: 99px; padding: 13px; }
+      .metric-value { margin-top: 10px; font-size: 23px; }
+      .metric-head { font-size: 9px; }
+      .panel-header { padding: 0 12px; }
+      .panel-body { padding: 12px; }
+      .activity-chart { gap: 4px; }
+      .table-tools input { width: 125px; }
+      th, td { padding: 10px 11px; }
+      .response-grid { grid-template-columns: 1fr; }
+      .toast-region { top: 62px; right: 12px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <section id="authScreen" class="auth-screen">
+    <div class="auth-intro">
+      <div class="brand"><span class="brand-mark">S</span><span>SRS STORE</span></div>
+      <div class="auth-story">
+        <span class="eyebrow">Security operations · lab</span>
+        <h1>Visibility before the incident.</h1>
+        <div class="rule"></div>
+        <p>Pusat pemantauan log server web dan database. Satu tempat untuk melihat alert, status sumber, dan respons di lingkungan lab.</p>
+      </div>
+      <div class="auth-foot">PRIVATE LAB ENVIRONMENT &nbsp; / &nbsp; SIEM CONSOLE</div>
+    </div>
+    <div class="auth-side">
+      <div id="loginCard" class="auth-card">
+        <span class="eyebrow">SRS STORE / ACCESS</span>
+        <h2>Masuk ke console</h2>
+        <p>Gunakan akun analis yang telah didaftarkan.</p>
+        <form id="loginForm">
+          <div class="field"><label for="loginUsername">Username</label><input id="loginUsername" name="username" autocomplete="username" required /></div>
+          <div class="field"><label for="loginPassword">Password</label><input id="loginPassword" name="password" type="password" autocomplete="current-password" required /></div>
+          <button class="button button-primary button-wide" type="submit">Masuk <span aria-hidden="true">→</span></button>
+          <div id="loginNotice" class="auth-notice" role="status"></div>
+        </form>
+        <div class="auth-switch">Belum punya akun? <button id="showRegister" class="text-button" type="button">Daftar analis</button></div>
+      </div>
+      <div id="registerCard" class="auth-card hidden">
+        <span class="eyebrow">SRS STORE / NEW ANALYST</span>
+        <h2>Buat akun analis</h2>
+        <p>Akun baru mendapat akses baca. Hak admin hanya diberikan lewat konfigurasi server.</p>
+        <form id="registerForm">
+          <div class="field"><label for="registerUsername">Username</label><input id="registerUsername" name="username" minlength="3" maxlength="30" pattern="[a-zA-Z0-9_]+" autocomplete="username" required /></div>
+          <div class="field"><label for="registerEmail">Email</label><input id="registerEmail" name="email" type="email" maxlength="100" autocomplete="email" required /></div>
+          <div class="field"><label for="registerPassword">Password · minimal 8 karakter</label><input id="registerPassword" name="password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required /></div>
+          <button class="button button-primary button-wide" type="submit">Buat akun</button>
+          <div id="registerNotice" class="auth-notice" role="status"></div>
+        </form>
+        <div class="auth-switch">Sudah terdaftar? <button id="showLogin" class="text-button" type="button">Kembali masuk</button></div>
+      </div>
+    </div>
+  </section>
+
+  <div id="appShell" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">S</span><span>SRS STORE</span></div>
+      <div class="sidebar-label">MONITORING</div>
+      <nav class="nav-list" aria-label="Navigasi utama">
+        <button class="nav-item active" type="button" data-view="overview"><span class="nav-symbol">◫</span>Overview</button>
+        <button class="nav-item" type="button" data-view="alerts"><span class="nav-symbol">≋</span>Alert feed</button>
+        <button class="nav-item admin-only hidden" type="button" data-view="response"><span class="nav-symbol">⌑</span>Response</button>
+        <button class="nav-item admin-only hidden" type="button" data-view="users"><span class="nav-symbol">◎</span>Accounts</button>
+      </nav>
+      <div class="sidebar-spacer"></div>
+      <div class="network-note"><strong>LAB / PRIVATE NETWORK</strong><span>Automatic response dibatasi ke alamat allowlist container lab.</span></div>
+      <div class="sidebar-user">
+        <div id="userMark" class="user-mark">A</div>
+        <div class="user-meta"><strong id="sidebarUsername">analyst</strong><span id="sidebarRole">Analis</span></div>
+        <button id="logoutButton" class="logout-button" type="button" title="Keluar">Keluar</button>
+      </div>
+    </aside>
+    <section class="workspace">
+      <header class="topbar">
+        <div class="breadcrumb"><span class="mobile-brand">SRS</span><span>Security operations &nbsp;/&nbsp; <strong id="breadcrumbTitle">Overview</strong></span></div>
+        <div class="topbar-right"><span id="clock" class="clock"></span><span id="roleTag" class="role-tag">Analyst</span><button id="mobileLogoutButton" class="button button-subtle mobile-logout" type="button">Keluar</button></div>
+      </header>
+      <main class="content">
+        <section id="overviewView" class="view active">
+          <div class="page-heading">
+            <div><span class="eyebrow">MONITORING / OVERVIEW</span><h1>Security overview</h1><p>Ringkasan alert dan konektivitas sumber log.</p></div>
+            <div class="heading-actions"><span id="connectionPill" class="system-pill"><span id="connectionDot" class="status-dot waiting"></span><span id="connectionLabel">Memeriksa sumber</span></span><button id="refreshButton" class="button button-subtle" type="button">↻ &nbsp; Refresh</button></div>
+          </div>
+          <div id="initialNotice" class="callout hidden"></div>
+          <div class="metrics-grid">
+            <article class="metric-card"><div class="metric-head">Alert · 24 jam <span class="metric-mark">⌁</span></div><div id="metricTotal" class="metric-value">—</div><div class="metric-foot">Dari berkas alert Wazuh</div></article>
+            <article class="metric-card critical"><div class="metric-head">Critical <span class="metric-mark">◆</span></div><div id="metricCritical" class="metric-value">—</div><div class="metric-foot">Level 12 ke atas</div></article>
+            <article class="metric-card high"><div class="metric-head">High <span class="metric-mark">◇</span></div><div id="metricHigh" class="metric-value">—</div><div class="metric-foot">Level 8–11</div></article>
+            <article class="metric-card"><div class="metric-head">Auto response <span class="metric-mark">⌑</span></div><div id="metricResponse" class="metric-value">—</div><div id="metricResponseFoot" class="metric-foot">Firewall container lab</div></article>
+          </div>
+          <div class="dashboard-grid">
+            <section class="panel">
+              <div class="panel-header"><div><div class="panel-title">Alert activity</div><div class="panel-subtitle">Jumlah event per jam · 12 jam terakhir</div></div><div class="chart-legend"><span class="legend-item"><i class="legend-swatch"></i>Event</span><span class="legend-item"><i class="legend-swatch alert"></i>Level ≥ 8</span></div></div>
+              <div class="panel-body"><div id="activityChart" class="activity-chart"></div></div>
+            </section>
+            <section class="panel">
+              <div class="panel-header"><div><div class="panel-title">Pipeline status</div><div class="panel-subtitle">Ketersediaan log source</div></div><span id="sourceCount" class="eyebrow">—</span></div>
+              <div class="panel-body"><div id="sourceList" class="source-list"></div></div>
+            </section>
+          </div>
+          <section class="panel table-panel">
+            <div class="panel-header"><div><div class="panel-title">Recent alerts</div><div class="panel-subtitle">Event terbaru dari Wazuh · pilih baris untuk detail</div></div><button class="button button-subtle" type="button" data-open-view="alerts">Semua alert →</button></div>
+            <div id="recentAlerts"></div>
+          </section>
+        </section>
+
+        <section id="alertsView" class="view">
+          <div class="page-heading">
+            <div><span class="eyebrow">MONITORING / EVENTS</span><h1>Alert feed</h1><p>Event yang benar-benar tersedia di Wazuh manager.</p></div>
+            <div class="heading-actions"><span id="alertSourcePill" class="system-pill"><span class="status-dot waiting"></span><span>Memeriksa sumber</span></span></div>
+          </div>
+          <section class="panel table-panel">
+            <div class="panel-header"><div><div class="panel-title">Security events</div><div id="alertResultCount" class="panel-subtitle">Memuat event…</div></div>
+              <div class="table-tools"><input id="alertSearch" type="search" placeholder="Cari rule atau IP" aria-label="Cari alert" /><select id="severityFilter" aria-label="Filter severity"><option value="">Semua level</option><option value="critical">Critical</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></div>
+            </div>
+            <div id="allAlerts"></div>
+          </section>
+        </section>
+
+        <section id="responseView" class="view">
+          <div class="page-heading"><div><span class="eyebrow">ADMIN / CONTAINMENT</span><h1>Lab response</h1><p>Kontrol firewall dibatasi di container lab. Tidak mengubah firewall host.</p></div></div>
+          <div class="callout">Hanya IP di jaringan lab yang diizinkan. Gateway dan alamat service dikecualikan. Peristiwa dari luar allowlist tidak akan diblokir.</div>
+          <div class="response-grid">
+            <section class="panel">
+              <div class="panel-header"><div><div class="panel-title">Automatic response</div><div class="panel-subtitle">Wazuh rule group: lab_auto_block</div></div></div>
+              <div class="panel-body">
+                <div id="autoBlockState" class="response-state disabled"><span class="status-dot waiting"></span><div><strong>Memeriksa konfigurasi…</strong><p>Respons otomatis hanya aktif di lab terisolasi.</p></div></div>
+                <form id="manualBlockForm" class="block-form"><input id="blockIpInput" inputmode="decimal" placeholder="172.29.0.x" aria-label="Alamat IP lab" required /><button class="button button-danger" type="submit">Blokir di lab</button></form>
+                <p class="disclaimer">Tindakan manual juga dibatasi allowlist dan dicatat pada audit log.</p>
+              </div>
+            </section>
+            <section class="panel">
+              <div class="panel-header"><div><div class="panel-title">Blocked addresses</div><div class="panel-subtitle">Aturan saat ini di firewall lab</div></div><button id="refreshBlocks" class="button button-subtle" type="button">Muat ulang</button></div>
+              <div id="blockedAddresses"><div class="empty-state">Memeriksa firewall lab…</div></div>
+            </section>
+          </div>
+        </section>
+
+        <section id="usersView" class="view">
+          <div class="page-heading"><div><span class="eyebrow">ADMIN / ACCESS</span><h1>Console accounts</h1><p>Akun analis bersifat baca-saja; tindakan admin dicatat.</p></div><button id="refreshUsers" class="button button-subtle" type="button">↻ &nbsp; Refresh</button></div>
+          <section class="panel table-panel"><div class="panel-header"><div><div class="panel-title">Registered users</div><div id="userCount" class="panel-subtitle">Memuat akun…</div></div></div><div id="usersTable"></div></section>
+        </section>
+      </main>
+    </section>
+  </div>
+  <div id="toastRegion" class="toast-region" aria-live="polite"></div>
+  <div id="detailModal" class="modal-layer hidden" role="dialog" aria-modal="true" aria-labelledby="detailHeading">
+    <section class="panel alert-detail">
+      <div class="panel-header"><div><div id="detailHeading" class="panel-title">Alert details</div><div id="detailSubheading" class="panel-subtitle"></div></div><button id="closeDetail" class="button button-subtle" type="button" aria-label="Tutup">Tutup</button></div>
+      <div id="detailBody" class="detail-content"></div>
+    </section>
+  </div>
+  <style>
+    .modal-layer { position: fixed; inset: 0; z-index: 15; display: grid; place-items: center; padding: 18px; background: rgba(5, 9, 7, .78); }
+    .alert-detail { width: min(620px, 100%); max-height: min(90vh, 680px); overflow: auto; box-shadow: 0 25px 80px #0008; }
+  </style>
+  <script>
+    const state = {
+      accessToken: null,
+      refreshToken: null,
+      user: null,
+      overview: null,
+      alerts: [],
+      activeView: 'overview',
+      refreshTimer: null
+    };
+    const $ = (selector) => document.querySelector(selector);
+    const $$ = (selector) => [...document.querySelectorAll(selector)];
+
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[char]);
+    }
+
+    function formatTimestamp(value) {
+      if (!value) return '—';
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return String(value);
+      return new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'medium' }).format(date);
+    }
+
+    function timeShort(value) {
+      if (!value) return '—';
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return '—';
+      return new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit' }).format(date);
+    }
+
+    function toast(message, type = 'info') {
+      const node = document.createElement('div');
+      node.className = `toast ${type}`;
+      node.textContent = message;
+      $('#toastRegion').appendChild(node);
+      setTimeout(() => node.remove(), 4200);
+    }
+
+    async function api(path, options = {}, canRefresh = true) {
+      const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+      if (state.accessToken) headers.Authorization = `Bearer ${state.accessToken}`;
+      const response = await fetch(path, { ...options, headers });
+      const data = await response.json().catch(() => ({}));
+      if (response.status === 401 && canRefresh && state.refreshToken && !path.includes('/api/auth/')) {
+        const renewed = await fetch('/api/auth/refresh', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${state.refreshToken}` }
+        });
+        if (renewed.ok) {
+          const tokens = await renewed.json();
+          state.accessToken = tokens.access_token;
+          saveSession();
+          return api(path, options, false);
+        }
+        clearSession();
+        showAuth();
+      }
+      if (!response.ok) throw new Error(data.detail || `Permintaan gagal (${response.status}).`);
+      return data;
+    }
+
+    function saveSession() {
+      sessionStorage.setItem('srs_siem_session', JSON.stringify({
+        accessToken: state.accessToken,
+        refreshToken: state.refreshToken,
+        user: state.user
+      }));
+    }
+
+    function loadSession() {
+      try {
+        const stored = JSON.parse(sessionStorage.getItem('srs_siem_session') || 'null');
+        if (stored?.accessToken && stored?.refreshToken && stored?.user) Object.assign(state, stored);
+      } catch {
+        sessionStorage.removeItem('srs_siem_session');
+      }
+    }
+
+    function clearSession() {
+      state.accessToken = null;
+      state.refreshToken = null;
+      state.user = null;
+      state.overview = null;
+      state.alerts = [];
+      sessionStorage.removeItem('srs_siem_session');
+      if (state.refreshTimer) clearInterval(state.refreshTimer);
+    }
+
+    function showAuth(mode = 'login') {
+      $('#authScreen').classList.remove('hidden');
+      $('#appShell').classList.add('hidden');
+      $('#loginCard').classList.toggle('hidden', mode !== 'login');
+      $('#registerCard').classList.toggle('hidden', mode !== 'register');
+      window.scrollTo(0, 0);
+    }
+
+    function showApp() {
+      $('#authScreen').classList.add('hidden');
+      $('#appShell').classList.remove('hidden');
+      const username = state.user?.username || 'analyst';
+      const role = state.user?.role || 'analyst';
+      $('#sidebarUsername').textContent = username;
+      $('#sidebarRole').textContent = role === 'admin' ? 'Administrator' : 'Read-only analyst';
+      $('#userMark').textContent = username.slice(0, 1).toUpperCase();
+      $('#roleTag').textContent = role === 'admin' ? 'Admin' : 'Analyst';
+      $$('.admin-only').forEach((item) => item.classList.toggle('hidden', role !== 'admin'));
+      showView('overview');
+      window.scrollTo(0, 0);
+    }
+
+    function showView(name) {
+      if (['response', 'users'].includes(name) && state.user?.role !== 'admin') {
+        toast('Fitur ini khusus admin.', 'error');
+        return;
+      }
+      state.activeView = name;
+      $$('.view').forEach((view) => view.classList.toggle('active', view.id === `${name}View`));
+      $$('.nav-item').forEach((item) => item.classList.toggle('active', item.dataset.view === name));
+      const title = { overview: 'Overview', alerts: 'Alert feed', response: 'Lab response', users: 'Accounts' }[name];
+      $('#breadcrumbTitle').textContent = title;
+      window.scrollTo(0, 0);
+      if (name === 'response') loadBlocks();
+      if (name === 'users') loadUsers();
+    }
+
+    function setStatus(element, status) {
+      element.className = `status-dot ${status || 'waiting'}`;
+    }
+
+    async function submitLogin(event) {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      $('#loginNotice').textContent = '';
+      try {
+        const data = await api('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ username: form.get('username'), password: form.get('password') })
+        }, false);
+        state.accessToken = data.access_token;
+        state.refreshToken = data.refresh_token;
+        state.user = data.user;
+        saveSession();
+        showApp();
+        await refreshDashboard();
+        toast(`Selamat datang, ${data.user.username}.`, 'success');
+        state.refreshTimer = setInterval(() => refreshDashboard().catch((error) => toast(error.message, 'error')), 30000);
+      } catch (error) {
+        $('#loginNotice').textContent = error.message;
+      }
+    }
+
+    async function submitRegister(event) {
+      event.preventDefault();
+      const formElement = event.currentTarget;
+      const form = new FormData(formElement);
+      $('#registerNotice').textContent = '';
+      try {
+        await api('/api/auth/register', {
+          method: 'POST',
+          body: JSON.stringify({
+            username: form.get('username'),
+            email: form.get('email'),
+            password: form.get('password')
+          })
+        }, false);
+        formElement.reset();
+        showAuth('login');
+        $('#loginNotice').textContent = 'Akun analis dibuat. Silakan masuk.';
+      } catch (error) {
+        $('#registerNotice').textContent = error.message;
+      }
+    }
+
+    async function refreshDashboard() {
+      const [overview, alertData] = await Promise.all([
+        api('/api/overview'),
+        api('/api/alerts?limit=200')
+      ]);
+      state.overview = overview;
+      state.alerts = alertData.items;
+      renderOverview();
+      renderAlerts();
+      if (state.activeView === 'response') loadBlocks();
+    }
+
+    function renderOverview() {
+      const overview = state.overview;
+      if (!overview) return;
+      $('#metricTotal').textContent = overview.alerts_24h;
+      $('#metricCritical').textContent = overview.critical_24h;
+      $('#metricHigh').textContent = overview.high_24h;
+      $('#metricResponse').textContent = overview.auto_block_enabled ? 'ON' : 'OFF';
+      $('#metricResponseFoot').textContent = overview.auto_block_enabled
+        ? `Lab firewall · level ${overview.auto_block_min_level}+`
+        : 'Tidak aktif / belum dikonfigurasi';
+      const sourceReady = overview.source === 'wazuh';
+      $('#connectionLabel').textContent = sourceReady ? 'Wazuh terhubung' : 'Wazuh menunggu';
+      setStatus($('#connectionDot'), sourceReady ? 'connected' : 'waiting');
+      $('#alertSourcePill').innerHTML = `<span class="status-dot ${sourceReady ? 'connected' : 'waiting'}"></span><span>${sourceReady ? 'Wazuh terhubung' : 'Belum ada berkas alert'}</span>`;
+      const notice = $('#initialNotice');
+      if (!sourceReady) {
+        notice.classList.remove('hidden');
+        notice.textContent = 'Data belum tersedia: berkas alert Wazuh belum terpasang. Dashboard tidak menampilkan angka simulasi.';
+      } else {
+        notice.classList.add('hidden');
+      }
+      renderSources(overview.sources || []);
+      renderActivity();
+    }
+
+    function renderSources(sources) {
+      $('#sourceCount').textContent = `${sources.filter((source) => source.status === 'connected').length}/${sources.length} READY`;
+      const symbols = { 'Wazuh manager': 'W', Nginx: 'N', MySQL: 'M', 'Fluent Bit': 'F' };
+      $('#sourceList').innerHTML = sources.map((source) => `
+        <div class="source-row">
+          <span class="source-icon">${symbols[source.name] || '•'}</span>
+          <div class="source-copy"><strong>${escapeHtml(source.name)}</strong><span>${escapeHtml(source.detail)}</span></div>
+          <span class="source-state"><i class="status-dot ${escapeHtml(source.status)}"></i>${source.status === 'connected' ? 'Ready' : source.status === 'not_configured' ? 'Setup' : source.status === 'error' ? 'Error' : 'Waiting'}</span>
+        </div>
+      `).join('') || '<div class="empty-state">Sumber log belum dikonfigurasi.</div>';
+    }
+
+    function renderActivity() {
+      const chart = $('#activityChart');
+      const now = new Date();
+      const buckets = Array.from({ length: 12 }, (_, index) => {
+        const hour = new Date(now);
+        hour.setMinutes(0, 0, 0);
+        hour.setHours(hour.getHours() - (11 - index));
+        return { hour, all: 0, raised: 0 };
+      });
+      for (const alert of state.alerts) {
+        const time = new Date(alert.timestamp);
+        if (Number.isNaN(time.getTime())) continue;
+        const bucket = buckets.find(({ hour }) => hour.getFullYear() === time.getFullYear()
+          && hour.getMonth() === time.getMonth() && hour.getDate() === time.getDate()
+          && hour.getHours() === time.getHours());
+        if (bucket) {
+          bucket.all += 1;
+          if (alert.level >= 8) bucket.raised += 1;
+        }
+      }
+      const peak = Math.max(1, ...buckets.map((bucket) => bucket.all));
+      if (!state.alerts.length) {
+        chart.innerHTML = '<div class="chart-empty" style="grid-column:1/-1">Belum ada event untuk ditampilkan.</div>';
+        return;
+      }
+      chart.innerHTML = buckets.map((bucket) => {
+        const height = bucket.all ? Math.max(5, Math.round(bucket.all / peak * 100)) : 2;
+        const raised = bucket.raised > 0;
+        return `<div class="chart-column" title="${timeShort(bucket.hour.toISOString())}: ${bucket.all} event">
+          <div class="bar-track"><i class="bar ${raised ? 'has-alert' : ''}" style="height:${height}%"></i></div>
+          <span class="chart-label">${timeShort(bucket.hour.toISOString())}</span>
+        </div>`;
+      }).join('');
+    }
+
+    function eventTable(items, emptyMessage) {
+      if (!items.length) return `<div class="empty-state"><strong>Belum ada alert.</strong>${escapeHtml(emptyMessage)}</div>`;
+      return `<div class="table-wrap"><table><thead><tr><th>Severity</th><th>Event</th><th>Source IP</th><th>Rule</th><th>Waktu</th></tr></thead><tbody>
+        ${items.map((alert, index) => `<tr class="event-row" data-alert-index="${index}" data-alert-id="${escapeHtml(alert.id)}">
+          <td><span class="severity ${escapeHtml(alert.severity)}">${escapeHtml(alert.severity)}</span></td>
+          <td><span class="event-title">${escapeHtml(alert.description)}</span><span class="event-meta">${escapeHtml(alert.agent)} · ${escapeHtml(alert.location)}</span></td>
+          <td class="ip-cell">${escapeHtml(alert.source_ip)}</td><td>${escapeHtml(alert.rule_id)}</td><td class="time-cell">${escapeHtml(formatTimestamp(alert.timestamp))}</td>
+        </tr>`).join('')}
+      </tbody></table></div>`;
+    }
+
+    function renderAlerts() {
+      $('#recentAlerts').innerHTML = eventTable(state.alerts.slice(0, 6), 'Wazuh belum mengirimkan event.');
+      filterAlerts();
+    }
+
+    function filterAlerts() {
+      const query = ($('#alertSearch').value || '').trim().toLowerCase();
+      const severity = $('#severityFilter').value;
+      const filtered = state.alerts.filter((alert) => {
+        const searchable = `${alert.description} ${alert.source_ip} ${alert.rule_id} ${alert.agent} ${alert.location}`.toLowerCase();
+        return (!query || searchable.includes(query)) && (!severity || alert.severity === severity);
+      });
+      $('#alertResultCount').textContent = `${filtered.length} event · Maksimal 200 terbaru`;
+      $('#allAlerts').innerHTML = eventTable(filtered, 'Tidak ada event yang cocok dengan filter.');
+    }
+
+    function openAlert(alert) {
+      $('#detailHeading').textContent = alert.description;
+      $('#detailSubheading').textContent = `Rule ${alert.rule_id} · ${formatTimestamp(alert.timestamp)}`;
+      $('#detailBody').innerHTML = `
+        <dl>
+          <dt>Severity</dt><dd><span class="severity ${escapeHtml(alert.severity)}">${escapeHtml(alert.severity)} · level ${alert.level}</span></dd>
+          <dt>Source IP</dt><dd>${escapeHtml(alert.source_ip)}</dd>
+          <dt>Agent</dt><dd>${escapeHtml(alert.agent)}</dd>
+          <dt>Lokasi</dt><dd>${escapeHtml(alert.location)}</dd>
+          <dt>Groups</dt><dd>${escapeHtml(alert.groups.join(', ') || '—')}</dd>
+          <dt>Event ID</dt><dd>${escapeHtml(alert.id)}</dd>
+        </dl>
+        ${alert.full_log ? `<pre class="log-block">${escapeHtml(alert.full_log)}</pre>` : ''}
+      `;
+      $('#detailModal').classList.remove('hidden');
+    }
+
+    async function loadBlocks() {
+      if (state.user?.role !== 'admin') return;
+      try {
+        const data = await api('/api/firewall/blocks');
+        const enabled = Boolean(data.enabled);
+        $('#autoBlockState').classList.toggle('disabled', !enabled);
+        $('#autoBlockState').innerHTML = `<span class="status-dot ${enabled ? 'connected' : 'waiting'}"></span><div><strong>${enabled ? 'Automatic response aktif' : 'Automatic response nonaktif'}</strong><p>${escapeHtml(data.message || `Wazuh level ${state.overview?.auto_block_min_level ?? '—'}+ · hanya grup lab_auto_block`)}</p></div>`;
+        const blocks = data.items || [];
+        $('#blockedAddresses').innerHTML = blocks.length
+          ? `<div class="table-wrap"><table><thead><tr><th>Alamat IP</th><th>Action</th></tr></thead><tbody>${blocks.map((item) => `<tr><td class="ip-cell">${escapeHtml(item.ip_address || item.ip || item)}</td><td><span class="severity high">blocked in lab</span></td></tr>`).join('')}</tbody></table></div>`
+          : '<div class="empty-state">Belum ada alamat yang diblokir di lab.</div>';
+      } catch (error) {
+        $('#blockedAddresses').innerHTML = `<div class="empty-state"><strong>Firewall belum tersedia.</strong>${escapeHtml(error.message)}</div>`;
+        $('#autoBlockState').classList.add('disabled');
+      }
+    }
+
+    async function loadUsers() {
+      try {
+        const users = await api('/api/admin/users');
+        $('#userCount').textContent = `${users.length} akun`;
+        $('#usersTable').innerHTML = users.length ? `<div class="table-wrap"><table><thead><tr><th>Username</th><th>Email</th><th>Role</th><th>Created</th></tr></thead><tbody>
+          ${users.map((user) => `<tr><td>${escapeHtml(user.username)}</td><td>${escapeHtml(user.email)}</td><td><span class="severity ${user.role === 'admin' ? 'medium' : 'low'}">${escapeHtml(user.role)}</span></td><td class="time-cell">${escapeHtml(formatTimestamp(user.created_at))}</td></tr>`).join('')}
+        </tbody></table></div>` : '<div class="empty-state">Belum ada akun console.</div>';
+      } catch (error) {
+        $('#usersTable').innerHTML = `<div class="empty-state">${escapeHtml(error.message)}</div>`;
+      }
+    }
+
+    async function submitManualBlock(event) {
+      event.preventDefault();
+      const input = $('#blockIpInput');
+      try {
+        const result = await api('/api/admin/firewall/block', {
+          method: 'POST',
+          body: JSON.stringify({ ip_address: input.value.trim() })
+        });
+        toast(result.message || 'Alamat diblokir pada firewall lab.', 'success');
+        input.value = '';
+        await loadBlocks();
+      } catch (error) {
+        toast(error.message, 'error');
+      }
+    }
+
+    $('#loginForm').addEventListener('submit', submitLogin);
+    $('#registerForm').addEventListener('submit', submitRegister);
+    $('#showRegister').addEventListener('click', () => showAuth('register'));
+    $('#showLogin').addEventListener('click', () => showAuth('login'));
+    $('#logoutButton').addEventListener('click', () => { clearSession(); showAuth(); });
+    $('#mobileLogoutButton').addEventListener('click', () => { clearSession(); showAuth(); });
+    $('#refreshButton').addEventListener('click', () => refreshDashboard().then(() => toast('Dashboard diperbarui.', 'success')).catch((error) => toast(error.message, 'error')));
+    $('#refreshBlocks').addEventListener('click', loadBlocks);
+    $('#refreshUsers').addEventListener('click', loadUsers);
+    $('#manualBlockForm').addEventListener('submit', submitManualBlock);
+    $('#alertSearch').addEventListener('input', filterAlerts);
+    $('#severityFilter').addEventListener('change', filterAlerts);
+    $('#closeDetail').addEventListener('click', () => $('#detailModal').classList.add('hidden'));
+    $('#detailModal').addEventListener('click', (event) => {
+      if (event.target.id === 'detailModal') $('#detailModal').classList.add('hidden');
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') $('#detailModal').classList.add('hidden');
+    });
+    document.addEventListener('click', (event) => {
+      const navigation = event.target.closest('[data-view], [data-open-view]');
+      if (navigation) showView(navigation.dataset.view || navigation.dataset.openView);
+      const row = event.target.closest('[data-alert-id]');
+      if (row) {
+        const alert = state.alerts.find((item) => item.id === row.dataset.alertId);
+        if (alert) openAlert(alert);
+      }
+    });
+
+    function updateClock() {
+      $('#clock').textContent = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date());
+    }
+
+    async function initialize() {
+      updateClock();
+      setInterval(updateClock, 1000);
+      loadSession();
+      if (!state.accessToken) {
+        showAuth();
+        return;
+      }
+      try {
+        state.user = await api('/api/auth/me');
+        showApp();
+        await refreshDashboard();
+        state.refreshTimer = setInterval(() => refreshDashboard().catch((error) => toast(error.message, 'error')), 30000);
+      } catch {
+        clearSession();
+        showAuth();
+      }
+    }
+    initialize();
+  </script>
+</body>
+</html>

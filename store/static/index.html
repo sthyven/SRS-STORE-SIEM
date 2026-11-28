@@ -182,6 +182,39 @@
     .toast-region { position: fixed; right: 18px; bottom: 18px; z-index: 40; display: grid; width: min(360px, calc(100vw - 36px)); gap: 8px; }
     .toast { padding: 12px 14px; border: 1px solid #c6d1c5; border-left: 3px solid var(--green); background: var(--white); color: #3b4d40; box-shadow: 0 10px 30px #17231a22; font-size: 10px; }
     .toast.error { border-left-color: var(--red); color: #8c4239; }
+    .profile-grid { display: grid; grid-template-columns: 92px 1fr; gap: 15px; align-items: center; }
+    .profile-avatar { display: grid; width: 92px; height: 92px; place-items: center; border-radius: 50%; background: var(--sage); color: var(--green); font: 38px var(--serif); }
+    .profile-meta { display: grid; gap: 5px; color: #667269; font-size: 11px; }
+    .profile-meta strong { color: var(--ink); font-size: 15px; }
+    .password-meter { height: 4px; overflow: hidden; border-radius: 99px; background: #dde2d8; }
+    .password-meter span { display: block; width: 0; height: 100%; background: var(--red); transition: width .18s ease, background .18s ease; }
+    .checkout-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .checkout-section { min-width: 0; margin: 0; padding: 14px; border: 1px solid var(--line); }
+    .checkout-section legend { padding: 0 6px; color: var(--green); font-weight: 700; font-size: 13px; }
+    .checkout-section .field:last-child { margin-bottom: 0; }
+    .checkout-hint { margin: 0 0 10px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+    .payment-options { display: grid; gap: 7px; }
+    .payment-option { display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid var(--line); background: #fbfaf5; cursor: pointer; }
+    .payment-option:has(input:checked) { border-color: var(--green); background: var(--sage); }
+    .payment-option:has(input:disabled) { cursor: not-allowed; background: transparent; }
+    .payment-option input { flex: none; margin: 0; accent-color: var(--green); }
+    .payment-logo { flex: none; width: 42px; height: 29px; padding: 3px; border: 1px solid var(--line); border-radius: 4px; background: white; }
+    .payment-copy strong, .payment-copy small { display: block; }
+    .payment-copy strong { font-size: 12px; }
+    .payment-copy small { margin-top: 2px; color: var(--muted); font-size: 11px; }
+    .checkout-summary { margin-top: 16px; padding: 12px 14px; background: var(--sage); font-size: 12px; }
+    .checkout-summary .cart-total { margin: 6px 0 0; font-size: 14px; }
+    .checkout-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+    #checkoutNotice { margin-top: 10px; font-size: 12px; }
+    .tracking-list { display: grid; gap: 0; margin-top: 12px; }
+    .tracking-step { position: relative; padding: 0 0 14px 23px; border-left: 1px solid var(--line); }
+    .tracking-step:last-child { border-left-color: transparent; }
+    .tracking-step::before { position: absolute; top: 1px; left: -5px; width: 9px; height: 9px; border-radius: 50%; background: var(--green); content: ""; }
+    .tracking-step strong { display: block; font-size: 10px; }
+    .tracking-step span { color: var(--muted); font-size: 9px; }
+    .chat-box { max-height: 240px; overflow: auto; display: grid; gap: 8px; margin: 10px 0; }
+    .chat-message { max-width: 78%; padding: 8px 10px; border-radius: 7px; background: #edf1e8; font-size: 10px; }
+    .chat-message.mine { justify-self: end; background: var(--green); color: white; }
     .spinner { color: var(--muted); font-size: 11px; }
     @media (max-width: 850px) {
       .hero { min-height: 390px; }
@@ -191,6 +224,7 @@
       .admin-grid { grid-template-columns: 1fr; }
     }
     @media (max-width: 620px) {
+      .checkout-layout { grid-template-columns: 1fr; gap: 12px; }
       .wrap { width: min(100% - 28px, 480px); }
       .top-note { font-size: 8px; }
       .header-inner { min-height: 60px; gap: 8px; }
@@ -235,15 +269,19 @@
     }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
   </style>
+  <link rel="stylesheet" href="/static/storefront.css">
+  <link rel="stylesheet" href="/static/admin-workspace.css">
 </head>
 <body>
-  <div class="top-note">PILIHAN OBJEK KERJA · KURASI KECIL, DIPAKAI LAMA</div>
+  <a class="skip-link" href="#storeMain">Lewati ke konten</a>
   <header class="header">
     <div class="wrap header-inner">
       <a class="brand" href="#" data-view="home"><span class="brand-mark">S</span><span>SRS STORE</span></a>
       <nav class="main-nav" aria-label="Navigasi toko">
         <button class="nav-link active" type="button" data-view="home">Katalog</button>
         <button class="nav-link customer-only hidden" type="button" data-view="orders">Pesanan</button>
+        <button class="nav-link seller-only hidden" type="button" data-view="work">Pesanan penjual</button>
+        <button class="nav-link courier-only hidden" type="button" data-view="work">Pengiriman</button>
         <button class="nav-link admin-only hidden" type="button" data-view="admin">Ruang admin</button>
         <a class="nav-link admin-only hidden" href="http://127.0.0.1:8000" target="_blank" rel="noopener">SIEM ↗</a>
       </nav>
@@ -256,33 +294,37 @@
     </div>
   </header>
 
-  <main>
+  <main id="storeMain" tabindex="-1">
     <section id="homeView" class="view active">
       <div class="wrap hero">
         <div class="hero-copy">
-          <span class="eyebrow">TOOLS FOR THOUGHTFUL WORK</span>
-          <h1>Ruang kerja,<br><em>dirapikan.</em></h1>
+          <span class="eyebrow">PILIHAN SRS STORE</span>
+          <h1>Ruang kerja,<span>lebih rapi.</span></h1>
           <p>Perangkat yang terasa pas di meja dan bertahan melewati banyak jam kerja. Dipilih karena fungsi, bukan sekadar ramai spesifikasi.</p>
-          <div class="hero-actions"><button class="button button-dark" type="button" data-scroll="catalog">Lihat pilihan <span aria-hidden="true">→</span></button><span class="muted" style="font-size:10px">Kurasi perangkat harian</span></div>
+          <div class="hero-actions"><button class="button hero-cta" type="button" data-scroll="catalog">Lihat pilihan <span aria-hidden="true">→</span></button><span class="muted" style="font-size:10px">Kurasi perangkat harian</span></div>
           <div class="hero-note">EST. 2024 &nbsp; / &nbsp; SELECTED FOR YOUR DESK</div>
         </div>
-        <div class="hero-art">
-          <div class="hero-product"><img id="heroImage" alt="Produk pilihan SRS STORE"></div>
-          <span class="hero-caption">01 / OBJECTS THAT EARN THEIR PLACE</span>
+        <div class="hero-art" id="heroCarousel" role="region" aria-label="Produk terbaru">
+          <div class="hero-slide">
+            <img id="heroImage" src="/static/placeholder.svg" alt="" width="400" height="260">
+            <div class="hero-slide-label"><strong id="heroName">Produk terbaru</strong><span id="heroCount"></span></div>
+          </div>
+          <div class="hero-controls" id="heroControls" hidden>
+            <button type="button" id="heroPrev" aria-label="Produk sebelumnya">←</button>
+            <button type="button" id="heroToggle" aria-label="Jeda pemutaran otomatis">Ⅱ</button>
+            <button type="button" id="heroNext" aria-label="Produk berikutnya">→</button>
+          </div>
         </div>
       </div>
-      <div class="ticker"><span>◦ Garansi resmi</span><span>◦ Pembayaran terverifikasi</span><span>◦ Kurasi meja kerja</span><span>◦ Dikirim dengan aman</span></div>
+
       <section id="catalog" class="wrap section">
         <div class="section-head">
-          <div><span class="eyebrow">THE DESK EDIT</span><h2>Barang baik, kerja lebih ringan.</h2><p id="catalogSummary">Perangkat terpilih untuk rutinitas sehari-hari.</p></div>
+          <div><span class="eyebrow">THE DESK EDIT</span><h2 id="catalogTitle" tabindex="-1">Temukan perlengkapan kerja</h2><p id="catalogSummary">Perangkat terpilih untuk rutinitas sehari-hari.</p></div>
           <div class="catalog-controls"><input id="searchInput" type="search" placeholder="Cari produk" aria-label="Cari produk"><select id="categoryFilter" aria-label="Filter kategori"><option value="">Semua kategori</option></select></div>
         </div>
         <div id="productGrid" class="product-grid"><div class="empty spinner">Menyiapkan pilihan produk…</div></div>
       </section>
-      <section class="wrap editorial">
-        <div class="editorial-copy"><span class="eyebrow">SRS NOTES / 01</span><h2>Lebih sedikit distraksi. Lebih banyak ruang untuk fokus.</h2><p>Kami memilih perangkat yang menyelesaikan masalah kecil di meja—supaya kamu bisa memikirkan hal yang lebih penting.</p></div>
-        <div class="editorial-art"><span>Make room for good work.</span></div>
-      </section>
+
     </section>
 
     <section id="ordersView" class="view">
@@ -292,26 +334,54 @@
       </div>
     </section>
 
-    <section id="adminView" class="view">
+    <section id="workView" class="view">
       <div class="wrap">
-        <div class="page-head"><div><span class="eyebrow">SRS STORE / ADMIN</span><h1 class="page-title">Ruang pengelola.</h1><p>Kelola produk, verifikasi pembayaran, akun, dan rekap transaksi.</p></div><span class="status approved">ADMINISTRATOR</span></div>
-        <div id="adminStats" class="stat-row"></div>
-        <nav class="admin-tabs" aria-label="Menu admin">
-          <button class="admin-tab active" type="button" data-admin-tab="orders">Pesanan & pembayaran</button>
-          <button class="admin-tab" type="button" data-admin-tab="products">Produk</button>
-          <button class="admin-tab" type="button" data-admin-tab="users">Akun</button>
-          <button class="admin-tab" type="button" data-admin-tab="reports">Laporan</button>
-        </nav>
-        <section id="admin-orders" class="admin-panel active surface">
-          <div class="surface-head"><div class="surface-title">Transaksi masuk</div><select id="orderStatusFilter" class="inline-input"><option value="">Semua status</option><option value="under_review">Menunggu verifikasi</option><option value="awaiting_proof">Menunggu bukti</option><option value="approved">Disetujui</option><option value="rejected">Ditolak</option></select></div>
+        <div class="page-head"><div><span class="eyebrow">SRS STORE / OPERATIONS</span><h1 class="page-title" id="workTitle">Dasbor operasional</h1><p id="workSubtitle">Kelola pesanan sesuai peran akun.</p></div><button class="button button-line" type="button" data-view="home">← Kembali ke toko</button></div>
+        <div id="workList" class="surface"><div class="surface-body spinner">Memuat pesanan kerja…</div></div>
+      </div>
+    </section>
+
+    <section id="adminView" class="view">
+      <div class="admin-shell">
+        <aside class="admin-rail">
+          <div class="admin-brand"><span aria-hidden="true">S</span><div><strong>SRS Store</strong><small>Administrasi</small></div></div>
+          <nav class="admin-tabs" aria-label="Menu admin">
+            <button class="admin-tab" type="button" data-admin-tab="summary" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Ringkasan</button>
+            <button class="admin-tab" type="button" data-admin-tab="orders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l2 13H3L5 7Zm4 1V6a3 3 0 0 1 6 0v2"/></svg>Pesanan</button>
+            <button class="admin-tab" type="button" data-admin-tab="products"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4V7Zm0 0 9 4 9-4m-9 4v10M7 5l10 4"/></svg>Produk</button>
+            <button class="admin-tab" type="button" data-admin-tab="users"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="8" r="3"/><path d="M3 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M17 5a3 3 0 0 1 0 6m2 3a4 4 0 0 1 2 4v2"/></svg>Akun</button>
+            <button class="admin-tab" type="button" data-admin-tab="reports"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5V3Zm9 0v5h5M8 16h8m-8-4h8"/></svg>Laporan</button>
+          </nav>
+          <div class="admin-rail-foot">Ruang kerja pengelola</div>
+        </aside>
+        <div class="admin-main">
+          <header class="admin-topbar">
+            <div><span class="admin-kicker">RUANG PENGELOLA</span><p id="adminWelcome">Selamat datang, Admin</p></div>
+            <form id="adminQuickSearch" role="search" aria-label="Cari pesanan"><label class="admin-visually-hidden" for="adminQuickInput">Cari nomor pesanan</label><input type="search" id="adminQuickInput" placeholder="Cari nomor pesanan"><button type="submit" aria-label="Cari pesanan"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg></button></form>
+            <button type="button" class="button button-line" data-admin-refresh>Segarkan</button>
+          </header>
+          <section id="admin-summary" aria-labelledby="adminSummaryTitle">
+            <div class="admin-heading"><div><span class="admin-kicker">IKHTISAR PENJUALAN</span><h1 id="adminSummaryTitle" tabindex="-1">Ringkasan toko</h1><p>Penjualan dan verifikasi pembayaran dalam satu tempat.</p></div><div class="admin-range"><label for="adminRange">Rentang</label><select id="adminRange"><option value="7">7 hari terakhir</option><option value="30" selected>30 hari terakhir</option><option value="90">90 hari terakhir</option></select></div></div>
+            <div id="adminStats" class="admin-metrics" aria-live="polite"></div>
+            <div class="admin-overview">
+              <article class="admin-card admin-sales"><div class="admin-card-head"><div><h2>Penjualan harian</h2><p id="adminDateWindow">Tanggal pesanan (UTC) · IDR</p></div><span class="admin-legend">Pendapatan</span></div><div id="adminChart"></div><p id="adminChartReadout" aria-live="polite"></p></article>
+              <article class="admin-card admin-queue"><span class="admin-kicker">PEMBAYARAN</span><h2>Antrean verifikasi</h2><div id="adminQueueCount">—</div><p>Transfer bank lama yang menunggu review, dari semua tanggal.</p><button class="button button-dark" type="button" data-admin-queue>Lihat antrean <span aria-hidden="true">→</span></button></article>
+            </div>
+          </section>
+          <section id="admin-orders" hidden aria-labelledby="adminOrdersTitle">
+          <div class="admin-heading"><div><span class="admin-kicker">OPERASIONAL</span><h1 id="adminOrdersTitle" tabindex="-1">Pesanan</h1><p>Pantau status, tinjau bukti transfer lama, dan atur penugasan.</p></div></div>
+          <div class="surface"><div class="surface-head admin-tools"><div><label for="adminOrderSearch">Cari pesanan</label><input id="adminOrderSearch" type="search" placeholder="Nomor, username, atau produk"></div><div><label for="orderStatusFilter">Status pesanan</label><select id="orderStatusFilter" class="inline-input"><option value="">Semua status</option><option value="awaiting_payment">Menunggu pembayaran</option><option value="awaiting_proof">Menunggu bukti</option><option value="under_review">Menunggu verifikasi</option><option value="approved">Siap diproses</option><option value="paid">Pembayaran berhasil</option><option value="packed">Dikemas</option><option value="shipped">Dikirim</option><option value="delivered">Selesai</option><option value="rejected">Ditolak</option><option value="cancelled">Dibatalkan</option></select></div></div>
           <div id="adminOrders" class="surface-body"><div class="spinner">Memuat transaksi…</div></div>
+          </div>
         </section>
-        <section id="admin-products" class="admin-panel admin-grid">
+        <section id="admin-products" hidden aria-labelledby="adminProductsTitle">
+          <div class="admin-heading"><div><span class="admin-kicker">KATALOG</span><h1 id="adminProductsTitle" tabindex="-1">Produk</h1><p>Kelola harga, stok, dan produk yang tampil di toko.</p></div></div>
+          <div class="admin-product-layout">
           <div class="surface">
             <div class="surface-head"><div id="productFormTitle" class="surface-title">Tambah produk</div><button id="resetProductForm" class="button button-quiet" type="button">Bersihkan</button></div>
             <form id="productForm" class="surface-body">
               <input id="editProductId" type="hidden">
-              <div id="productNotice" class="notice"></div>
+              <div id="productNotice" class="notice" role="status"></div>
               <div class="field"><label for="productName">Nama produk</label><input id="productName" name="name" maxlength="120" required></div>
               <div class="field"><label for="productDescription">Deskripsi</label><textarea id="productDescription" name="description" maxlength="2000" required></textarea></div>
               <div class="form-grid">
@@ -324,21 +394,27 @@
               <button class="button button-dark" type="submit">Simpan produk</button>
             </form>
           </div>
-          <div class="surface"><div class="surface-head"><div class="surface-title">Daftar katalog</div></div><div id="adminProducts" class="surface-body"><div class="spinner">Memuat produk…</div></div></div>
+          <div class="surface"><div class="surface-head admin-tools"><div><label for="adminProductSearch">Cari produk</label><input type="search" id="adminProductSearch" placeholder="Nama atau kategori"></div></div><div id="adminProducts" class="surface-body"><div class="spinner">Memuat produk…</div></div></div>
+          </div>
         </section>
-        <section id="admin-users" class="admin-panel surface"><div class="surface-head"><div class="surface-title">Akun terdaftar</div></div><div id="adminUsers" class="surface-body"><div class="spinner">Memuat akun…</div></div></section>
-        <section id="admin-reports" class="admin-panel surface">
-          <div class="surface-head"><div><div class="surface-title">Rekap penjualan</div><span class="detail-small">Pilih rentang waktu, lalu unduh PDF atau Excel.</span></div></div>
+        <section id="admin-users" hidden aria-labelledby="adminUsersTitle"><div class="admin-heading"><div><span class="admin-kicker">AKSES</span><h1 id="adminUsersTitle" tabindex="-1">Akun</h1><p>Kelola peran dan status akun terdaftar.</p></div></div><div class="surface"><div class="surface-head admin-tools"><div><label for="adminUserSearch">Cari akun</label><input type="search" id="adminUserSearch" placeholder="Nama, username, atau peran"></div></div><div id="adminUsers" class="surface-body"><div class="spinner">Memuat akun…</div></div></div></section>
+        <section id="admin-reports" hidden aria-labelledby="adminReportsTitle">
+          <div class="admin-heading"><div><span class="admin-kicker">EKSPOR</span><h1 id="adminReportsTitle" tabindex="-1">Laporan</h1><p>Unduh riwayat transaksi berdasarkan tanggal pesanan (UTC).</p></div></div>
+          <div class="surface admin-export">
+          <div class="surface-head"><div><h2 class="surface-title">Rekap transaksi</h2><p>Ekspor mencakup seluruh status transaksi, termasuk transaksi demo yang diberi tanda. Berkas berisi informasi penerima; bagikan hanya kepada pihak yang berwenang.</p></div></div>
           <div class="surface-body">
             <div class="form-grid">
               <div class="field"><label for="reportFrom">Dari tanggal</label><input id="reportFrom" type="date" required></div>
               <div class="field"><label for="reportTo">Sampai tanggal</label><input id="reportTo" type="date" required></div>
             </div>
-            <div id="reportNotice" class="notice"></div>
+            <div id="reportNotice" class="notice" role="status"></div>
             <button class="button button-dark" type="button" data-report-format="xlsx">Unduh Excel</button>
             <button class="button button-line" type="button" data-report-format="pdf">Unduh PDF</button>
           </div>
+          </div>
         </section>
+        </div>
+        <dialog id="adminProofDialog" aria-labelledby="adminProofTitle"><div class="admin-card-head"><h2 id="adminProofTitle">Bukti pembayaran</h2><button class="button button-line" type="button" data-admin-close-proof>Tutup</button></div><div id="adminProofBody"></div></dialog>
       </div>
     </section>
   </main>
@@ -348,14 +424,54 @@
   <div id="modalRoot"></div>
   <div id="toastRegion" class="toast-region" aria-live="polite"></div>
   <script>
-    const state = { token: null, refreshToken: null, user: null, products: [], cart: [], currentProduct: null };
+    const state = { token: null, refreshToken: null, sessionVersion: 0, user: null, products: [], cart: [], currentProduct: null, adminUsers: [] };
     const $ = (selector, root = document) => root.querySelector(selector);
     const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
     const rupiah = (value) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(value || 0);
     const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[char]);
     const productImage = (value) => value || '/static/placeholder.svg';
-    const statusText = { awaiting_proof: 'Menunggu pembayaran', under_review: 'Menunggu verifikasi', approved: 'Pembayaran disetujui', rejected: 'Perlu unggah ulang' };
+    const paymentOptions = [
+      { id: 'qris', label: 'QRIS', logo: '<path d="M2 2h6v6H2zm10 0h6v6h-6zM2 12h6v6H2zm10 0h3v3h3v3h-6z" fill="currentColor"/><text x="21" y="14" font-size="9" font-weight="800" fill="currentColor">QRIS</text>' },
+      { id: 'card', label: 'Kartu kredit / debit', logo: '<rect x="5" y="2" width="31" height="16" rx="3" fill="#28589a"/><path d="M5 7h31M10 13h7" stroke="white" stroke-width="2"/>' },
+      { id: 'retail', label: 'Gerai ritel', logo: '<path d="M9 8h24v10H9z" fill="#167160"/><path d="M8 3h26l2 6H6z" fill="#cf5940"/><path d="M13 4l-1 5m8-5v5m8-5 1 5m-11 3v6" stroke="white" stroke-width="2"/>' },
+      { id: 'cod', label: 'Bayar di tempat (COD)', logo: '<rect x="5" y="3" width="31" height="14" rx="2" fill="#397457"/><circle cx="20.5" cy="10" r="3" fill="white"/><path d="M9 10h3m17 0h3" stroke="white" stroke-width="2"/>' }
+    ];
+    const paymentLabels = { bank_transfer: 'Transfer bank', virtual_account: 'Virtual account', e_wallet: 'E-wallet', ...Object.fromEntries(paymentOptions.map(({ id, label }) => [id, label])) };
+    const statusText = {
+      awaiting_payment: 'Menunggu pembayaran',
+      awaiting_proof: 'Menunggu bukti pembayaran',
+      under_review: 'Menunggu verifikasi',
+      paid: 'Pembayaran berhasil',
+      packed: 'Pesanan dikemas',
+      shipped: 'Pesanan dikirim',
+      delivered: 'Pesanan diterima',
+      approved: 'Siap diproses',
+      rejected: 'Pembayaran ditolak',
+      cancelled: 'Pesanan dibatalkan'
+    };
     const statusTag = (status) => `<span class="status ${escapeHtml(status)}">${escapeHtml(statusText[status] || status)}</span>`;
+    const fieldLabels = { full_name: 'Nama lengkap', username: 'Username', email: 'Email', password: 'Kata sandi', recipient_name: 'Nama penerima', phone: 'Nomor telepon', address: 'Alamat', notes: 'Catatan kurir', payment_method: 'Metode pembayaran' };
+
+    function apiErrorMessage(detail, status) {
+      if (typeof detail === 'string' && detail.trim()) return detail;
+      if (Array.isArray(detail)) {
+        const messages = detail.map((item) => {
+          const field = Array.isArray(item.loc) ? item.loc[item.loc.length - 1] : '';
+          const label = fieldLabels[field] || field;
+          let message = String(item.msg || 'Data tidak valid.').replace(/^Value error,\s*/, '');
+          if (item.type === 'string_pattern_mismatch' && field === 'username') {
+            message = 'Gunakan hanya huruf, angka, dan garis bawah (_).';
+          } else if (item.type === 'string_too_short' && field === 'password') {
+            message = 'Kata sandi minimal 8 karakter.';
+          } else if (item.type === 'missing') {
+            message = 'Wajib diisi.';
+          }
+          return label ? `${label}: ${message}` : message;
+        }).filter(Boolean);
+        if (messages.length) return `Periksa data berikut: ${messages.join(' ')}`;
+      }
+      return `Permintaan gagal (${status}).`;
+    }
 
     function toast(message, error = false) {
       const node = document.createElement('div');
@@ -370,11 +486,13 @@
     }
 
     function clearSession() {
+      state.sessionVersion++;
       state.token = null;
       state.refreshToken = null;
       state.user = null;
       state.cart = [];
       sessionStorage.removeItem('srs_store_session');
+      ['#ordersList', '#workList', '#adminOrders'].forEach((selector) => { $(selector).textContent = ''; });
       updateHeader();
     }
 
@@ -389,16 +507,25 @@
 
     async function api(path, options = {}, canRefresh = true) {
       const headers = { ...(options.headers || {}) };
+      const sessionVersion = state.sessionVersion;
+      const ensureCurrentSession = () => {
+        if (sessionVersion !== state.sessionVersion) throw new Error('Sesi telah berakhir.');
+      };
       if (state.token) headers.Authorization = `Bearer ${state.token}`;
-      if (options.body && !(options.body instanceof FormData)) headers['Content-Type'] = 'application/json';
-      const response = await fetch(path, { ...options, headers });
+      if (typeof options.body === 'string') headers['Content-Type'] = 'application/json';
+      let response;
+      try { response = await fetch(path, { ...options, headers }); }
+      catch { throw new Error('Tidak dapat terhubung. Periksa koneksi lalu coba lagi.'); }
+      ensureCurrentSession();
       if (response.status === 401 && canRefresh && state.refreshToken && !path.includes('/api/auth/')) {
         const renewed = await fetch('/api/auth/refresh', {
           method: 'POST',
           headers: { Authorization: `Bearer ${state.refreshToken}` }
         });
+        ensureCurrentSession();
         if (renewed.ok) {
           const tokens = await renewed.json();
+          ensureCurrentSession();
           state.token = tokens.access_token;
           saveSession();
           return api(path, options, false);
@@ -409,84 +536,303 @@
       const contentType = response.headers.get('content-type') || '';
       if (!response.ok) {
         const data = contentType.includes('application/json') ? await response.json() : {};
-        throw new Error(data.detail || `Permintaan gagal (${response.status}).`);
+        throw Object.assign(new Error(apiErrorMessage(data.detail, response.status)), { status: response.status });
       }
-      return contentType.includes('application/json') ? response.json() : response;
+      const data = contentType.includes('application/json') ? await response.json() : response;
+      ensureCurrentSession();
+      return data;
     }
 
     function updateHeader() {
       const account = $('#accountButton');
       account.textContent = state.user ? state.user.full_name.split(' ')[0] : 'Masuk';
       $$('.customer-only').forEach((item) => item.classList.toggle('hidden', state.user?.role !== 'customer'));
+      $$('.seller-only').forEach((item) => item.classList.toggle('hidden', state.user?.role !== 'seller'));
+      $$('.courier-only').forEach((item) => item.classList.toggle('hidden', state.user?.role !== 'courier'));
       $$('.admin-only').forEach((item) => item.classList.toggle('hidden', state.user?.role !== 'admin'));
       $('#cartCount').textContent = state.cart.reduce((total, item) => total + item.quantity, 0);
     }
 
     function showView(name) {
       if (name === 'orders' && state.user?.role !== 'customer') return openAuth();
+      if (name === 'work' && !['seller', 'courier', 'admin'].includes(state.user?.role)) return openAuth();
       if (name === 'admin' && state.user?.role !== 'admin') return toast('Ruang pengelola hanya untuk admin.', true);
       $$('.view').forEach((view) => view.classList.toggle('active', view.id === `${name}View`));
       $$('.nav-link').forEach((link) => link.classList.toggle('active', link.dataset.view === name));
       window.scrollTo({ top: 0, behavior: 'smooth' });
       if (name === 'orders') loadOrders();
+      if (name === 'work') loadWorkOrders();
+      $$('.main-nav [data-view]').forEach(link => {
+        if (link.dataset.view === name) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+      });
       if (name === 'admin') loadAdmin();
+      if (name === 'home') refreshHero();
     }
 
-    function closeModal() { $('#modalRoot').innerHTML = ''; }
+    let modalTrigger;
+    function focusModal(trigger) {
+      modalTrigger = trigger;
+      $('#modalRoot [data-close-modal]')?.focus();
+    }
+    function closeModal() {
+      if (!$('#modalRoot').firstElementChild) return;
+      $('#modalRoot').replaceChildren();
+      if (modalTrigger?.isConnected) modalTrigger.focus();
+      modalTrigger = null;
+    }
+
+    function openProfile() {
+      if (!state.user) return openAuth();
+      const initial = escapeHtml(state.user.full_name.slice(0, 1).toUpperCase());
+      const roleLabel = { customer: 'Pembeli', seller: 'Penjual', courier: 'Kurir', admin: 'Administrator' }[state.user.role] || state.user.role;
+      $('#modalRoot').innerHTML = `
+        <div class="overlay" data-overlay="profile"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
+          <div class="dialog-head"><div><span class="eyebrow">AKUN SRS STORE</span><h2 id="profileTitle">Profil saya</h2></div><button class="close-button" data-close-modal aria-label="Tutup">×</button></div>
+          <div class="dialog-body">
+            <div class="profile-grid"><div class="profile-avatar"><span id="profileInitial">${initial}</span><img id="profilePhoto" alt="Foto profil" hidden></div><div class="profile-meta"><strong>${escapeHtml(state.user.full_name)}</strong><span>@${escapeHtml(state.user.username)}</span><span>${escapeHtml(state.user.email)}</span><span class="status approved">${escapeHtml(roleLabel)}</span></div></div>
+            <form id="avatarForm" class="profile-photo-form">
+              <div class="field"><label for="avatarFile">Foto profil</label><input id="avatarFile" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="avatarHelp" required><small id="avatarHelp">JPG, PNG, atau WebP · maksimal 3 MB · dipotong persegi.</small></div>
+              <div class="profile-photo-actions"><button class="button button-dark" type="submit">Simpan foto</button><button class="button button-line" type="button" id="removeAvatar" hidden>Hapus foto</button></div>
+              <p class="notice" id="avatarNotice" role="status"></p>
+            </form>
+            <div class="profile-photo-actions">
+              ${state.user.role === 'admin' ? '<button class="button button-line" type="button" data-profile-admin>Ruang admin</button>' : ''}
+              ${state.user.role === 'seller' ? '<button class="button button-line" type="button" data-profile-seller>Dasbor penjual</button>' : ''}
+              ${state.user.role === 'courier' ? '<button class="button button-line" type="button" data-profile-courier>Daftar pengiriman</button>' : ''}
+              <button class="button button-danger" type="button" data-profile-logout>Keluar</button>
+            </div>
+          </div>
+        </section></div>`;
+      const form = $('#avatarForm');
+      const notice = $('#avatarNotice', form);
+      const file = $('#avatarFile', form);
+      const save = $('button[type="submit"]', form);
+      const remove = $('#removeAvatar', form);
+      const photo = $('#profilePhoto');
+      const fallback = $('#profileInitial');
+      const path = '/api/auth/me/avatar';
+      const session = state.sessionVersion;
+      const current = () => form.isConnected && session === state.sessionVersion;
+      const display = async () => {
+        const response = await api(path).catch(error => {
+          if (error.status !== 404) throw error;
+          return null;
+        });
+        const blob = response && await response.blob();
+        if (!current()) return;
+        if (blob) {
+          const url = URL.createObjectURL(blob);
+          photo.onload = photo.onerror = () => URL.revokeObjectURL(url);
+          photo.src = url;
+        } else photo.removeAttribute('src');
+        photo.hidden = !blob;
+        fallback.hidden = Boolean(blob);
+        remove.hidden = !blob;
+      };
+      const update = async (method, body) => {
+        save.disabled = remove.disabled = file.disabled = true;
+        notice.textContent = '';
+        try {
+          const result = await api(path, { method, body });
+          if (!current()) return;
+          file.value = '';
+          await display();
+          if (current()) notice.textContent = result.message;
+        } catch (error) { if (current()) notice.textContent = error.message; }
+        finally { save.disabled = remove.disabled = file.disabled = false; }
+      };
+      save.disabled = true;
+      display().catch(error => { if (current()) notice.textContent = error.message; }).finally(() => { save.disabled = false; });
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        const selected = file.files[0];
+        if (!selected || save.disabled) return;
+        if (selected.size > 3 * 1024 * 1024) { notice.textContent = 'Foto profil maksimal 3 MB.'; return; }
+        update('PUT', selected);
+      });
+      remove.addEventListener('click', () => { if (!remove.disabled) update('DELETE'); });
+    }
 
     function openAuth(mode = 'login') {
       $('#modalRoot').innerHTML = `
         <div class="overlay" data-overlay="auth"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="authTitle">
           <div class="dialog-head"><div><span class="eyebrow">SRS STORE / ACCOUNT</span><h2 id="authTitle">${mode === 'login' ? 'Selamat datang kembali.' : 'Buat akun baru.'}</h2><p>Masuk untuk berbelanja dan memantau pesanannya.</p></div><button class="close-button" data-close-modal aria-label="Tutup">×</button></div>
           <div class="dialog-body"><div class="auth-tabs"><button class="auth-tab ${mode === 'login' ? 'active' : ''}" data-auth-mode="login">Masuk</button><button class="auth-tab ${mode === 'register' ? 'active' : ''}" data-auth-mode="register">Daftar</button></div>
-            <div id="authNotice" class="notice"></div>
-            <form id="authForm">
+            <div id="authNotice" class="notice" aria-live="polite"></div>
+            <form id="authForm" data-mode="${mode}">
               ${mode === 'register' ? '<div class="field"><label>Nama lengkap</label><input name="full_name" minlength="2" maxlength="80" autocomplete="name" required></div>' : ''}
-              <div class="field"><label>Username</label><input name="username" minlength="3" maxlength="30" autocomplete="username" required></div>
+              <div class="field"><label>Username</label><input name="username" minlength="3" maxlength="${mode === 'register' ? 30 : 80}" ${mode === 'register' ? 'pattern="[A-Za-z0-9_]+" title="Gunakan hanya huruf, angka, dan garis bawah (_)."' : ''} autocomplete="username" required>${mode === 'register' ? '<small>3–30 karakter; gunakan huruf, angka, atau garis bawah (_).</small>' : ''}</div>
               ${mode === 'register' ? '<div class="field"><label>Email</label><input name="email" type="email" maxlength="120" autocomplete="email" required></div>' : ''}
-              <div class="field"><label>Password · minimal 8 karakter</label><input name="password" type="password" minlength="${mode === 'register' ? 8 : 1}" maxlength="128" autocomplete="${mode === 'register' ? 'new-password' : 'current-password'}" required></div>
+              <div class="field"><label>Password · minimal 8 karakter</label><input id="registerPassword" name="password" type="password" minlength="${mode === 'register' ? 8 : 1}" maxlength="128" autocomplete="${mode === 'register' ? 'new-password' : 'current-password'}" required>${mode === 'register' ? '<div class="password-meter" aria-hidden="true"><span id="passwordMeter"></span></div><small id="passwordHint">Gunakan huruf besar, huruf kecil, angka, dan simbol.</small>' : ''}</div>
               <button class="button button-dark" style="width:100%" type="submit">${mode === 'login' ? 'Masuk ke akun' : 'Buat akun customer'} →</button>
             </form>
           </div>
         </section></div>`;
       $('#authForm').addEventListener('submit', submitAuth);
+      if (mode === 'register') {
+        const verification = document.createElement('div');
+        verification.className = 'field';
+        verification.innerHTML = '<label>Kode verifikasi email</label><div style="display:flex;gap:8px"><input name="email_code" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="one-time-code" placeholder="6 digit dari email" aria-label="Kode verifikasi email" required><button id="sendEmailCode" class="button button-line" type="button">Kirim kode</button></div><small>Kode berlaku 10 menit. Periksa juga folder spam.</small>';
+        $('#authForm [name="email"]').closest('.field').after(verification);
+        $('#sendEmailCode').addEventListener('click', requestEmailCode);
+        $('#registerPassword').addEventListener('input', updatePasswordStrength);
+      }
+    }
+
+    function updatePasswordStrength(event) {
+      const password = event.target.value;
+      const checks = [
+        password.length >= 8,
+        /[A-Z]/.test(password),
+        /[a-z]/.test(password),
+        /\d/.test(password),
+        /[^\w\s]/.test(password),
+      ];
+      const score = checks.filter(Boolean).length;
+      const meter = $('#passwordMeter');
+      const hint = $('#passwordHint');
+      meter.style.width = `${score * 20}%`;
+      meter.style.background = score >= 5 ? '#64866a' : score >= 3 ? '#ad7440' : '#a64638';
+      hint.textContent = score >= 5
+        ? 'Password kuat: memenuhi semua kombinasi yang disarankan.'
+        : 'Gunakan huruf besar, huruf kecil, angka, simbol, dan minimal 8 karakter.';
+    }
+
+    async function requestEmailCode() {
+      const email = $('#authForm [name="email"]');
+      if (!email.reportValidity()) return;
+      const button = $('#sendEmailCode');
+      const notice = $('#authNotice');
+      notice.textContent = '';
+      notice.classList.remove('success');
+      button.disabled = true;
+      try {
+        const result = await api('/api/auth/email-code', { method: 'POST', body: JSON.stringify({ email: email.value }) }, false);
+        notice.textContent = result.message;
+        notice.classList.add('success');
+      } catch (error) { notice.textContent = error.message; }
+      finally { button.disabled = false; }
     }
 
     async function submitAuth(event) {
       event.preventDefault();
       const form = event.currentTarget;
+      const button = $('button[type="submit"]', form);
+      if (button.disabled) return;
+      const notice = $('#authNotice', form.parentElement);
+      notice.textContent = '';
+      notice.classList.remove('success');
       const values = Object.fromEntries(new FormData(form).entries());
-      const mode = values.full_name ? 'register' : 'login';
+      button.disabled = true;
       try {
-        if (mode === 'register') {
+        if (form.dataset.mode === 'register') {
           await api('/api/auth/register', { method: 'POST', body: JSON.stringify(values) }, false);
+          if (!form.isConnected) return;
           openAuth('login');
           $('#authNotice').textContent = 'Akun berhasil dibuat. Silakan masuk.';
           $('#authNotice').classList.add('success');
           return;
         }
         const data = await api('/api/auth/login', { method: 'POST', body: JSON.stringify(values) }, false);
+        if (!form.isConnected) return;
+        state.sessionVersion++;
         state.token = data.access_token;
         state.refreshToken = data.refresh_token;
         state.user = data.user;
         saveSession();
         closeModal();
         updateHeader();
-        await refreshCart();
+        if (state.user.role === 'customer') refreshCart().catch((error) => { if (state.user === data.user) toast(error.message, true); });
         if (state.user.role === 'admin') showView('admin');
+        else if (['seller', 'courier'].includes(state.user.role)) showView('work');
         toast(`Halo, ${state.user.full_name}.`);
       } catch (error) {
-        $('#authNotice').textContent = error.message;
+        notice.textContent = error.message;
+      } finally {
+        button.disabled = false;
       }
     }
 
     async function logout() {
-      try { if (state.token) await api('/api/auth/logout', { method: 'POST' }, false); }
-      catch (error) { toast(error.message, true); }
+      if (!state.user) return;
+      const bearer = state.refreshToken || state.token;
       clearSession();
       closeModal();
       showView('home');
-      toast('Kamu sudah keluar.');
+      try {
+        if (bearer) {
+          const response = await fetch('/api/auth/logout', { method: 'POST', headers: { Authorization: `Bearer ${bearer}` } });
+          if (!response.ok) throw new Error('Server revocation failed');
+        }
+        toast('Kamu sudah keluar.');
+      } catch {
+        toast('Kamu sudah keluar dari perangkat ini, tetapi sesi di server tidak dapat dicabut.', true);
+      }
+    }
+
+    const heroMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    let heroProducts = [];
+    let heroIndex = 0;
+    let heroPaused = false;
+    let heroRefreshInProgress = false;
+
+    function renderHero(animate = false, direction = 1) {
+      const product = heroProducts[heroIndex];
+      const image = $('#heroImage');
+      const source = productImage(product?.image_url);
+      if (image.getAttribute('src') !== source) image.src = source;
+      $('#heroName').textContent = product?.name || 'Belum ada produk';
+      $('#heroCount').textContent = product ? `${heroIndex + 1} / ${heroProducts.length}` : '';
+      $('#heroControls').hidden = heroProducts.length < 2;
+      const paused = heroPaused || heroMotion.matches;
+      const toggle = $('#heroToggle');
+      toggle.hidden = heroMotion.matches;
+      toggle.textContent = paused ? '▶' : 'Ⅱ';
+      toggle.setAttribute('aria-label', paused ? 'Putar otomatis' : 'Jeda pemutaran otomatis');
+      if (animate && !heroMotion.matches) {
+        const slide = $('.hero-slide');
+        slide.getAnimations().forEach(animation => animation.cancel());
+        slide.animate([{ opacity: .45, transform: `translateX(${direction * 22}px)` }, { opacity: 1, transform: 'translateX(0)' }], { duration: 280, easing: 'ease-out' });
+      }
+    }
+
+    function moveHero(direction) {
+      if (heroProducts.length < 2) return;
+      heroIndex = (heroIndex + direction + heroProducts.length) % heroProducts.length;
+      renderHero(true, direction);
+    }
+
+    async function refreshHero() {
+      if (heroRefreshInProgress) return;
+      heroRefreshInProgress = true;
+      try {
+        const { items } = await api('/api/products?limit=12', { cache: 'no-store' });
+        const currentId = heroProducts[heroIndex]?.id;
+        const latestChanged = items[0]?.id !== heroProducts[0]?.id;
+        heroProducts = items;
+        heroIndex = latestChanged ? 0 : Math.max(0, items.findIndex(item => item.id === currentId));
+        renderHero(latestChanged && currentId !== undefined);
+      } catch { /* Keep the last successful slides if the network is unavailable. */ }
+      finally { heroRefreshInProgress = false; }
+    }
+
+    function initializeHero() {
+      const carousel = $('#heroCarousel');
+      const isVisible = () => !document.hidden && $('#homeView').classList.contains('active');
+      $('#heroImage').addEventListener('error', event => {
+        if (event.currentTarget.getAttribute('src') !== '/static/placeholder.svg') event.currentTarget.src = '/static/placeholder.svg';
+      });
+      $('#heroPrev').addEventListener('click', () => moveHero(-1));
+      $('#heroNext').addEventListener('click', () => moveHero(1));
+      $('#heroToggle').addEventListener('click', () => { heroPaused = !heroPaused; renderHero(); });
+      heroMotion.addEventListener('change', () => renderHero());
+      document.addEventListener('visibilitychange', () => { if (isVisible()) refreshHero(); });
+      setInterval(() => {
+        if (isVisible() && !heroPaused && !heroMotion.matches && !carousel.matches(':hover, :focus-within')) moveHero(1);
+      }, 5000);
+      setInterval(() => { if (isVisible()) return refreshHero(); }, 20000);
+      refreshHero();
     }
 
     async function loadProducts() {
@@ -507,7 +853,7 @@
         filter.value = selected;
         renderProducts();
         $('#catalogSummary').textContent = `${state.products.length} pilihan tersedia · Dipilih untuk rutinitas sehari-hari.`;
-        if (state.products.length && !$('#heroImage').src) $('#heroImage').src = productImage(state.products[0].image_url);
+
       } catch (error) {
         $('#productGrid').innerHTML = `<div class="empty">${escapeHtml(error.message)}</div>`;
       }
@@ -600,27 +946,71 @@
     function renderCart() {
       const root = $('#cartBody');
       if (!root) return;
-      if (!state.cart.length) { root.innerHTML = '<div class="empty">Tasmu masih kosong. Pilih sesuatu yang berguna.</div>'; return; }
+      if (!state.cart.length) { root.innerHTML = '<div class="empty">Tasmu masih kosong. <button class="button button-dark" type="button" data-browse-catalog>Lihat katalog</button></div>'; return; }
       const total = state.cart.reduce((sum, item) => sum + item.line_total, 0);
       root.innerHTML = `<div class="cart-list">${state.cart.map((item) => `<div class="cart-item"><img src="${escapeHtml(productImage(item.image_url))}" alt=""><div><strong>${escapeHtml(item.name)}</strong><small>${rupiah(item.price)} · Stok ${item.stock}</small><div class="quantity"><button data-quantity="${item.product_id}" data-delta="-1" aria-label="Kurangi">−</button><span>${item.quantity}</span><button data-quantity="${item.product_id}" data-delta="1" aria-label="Tambah">+</button></div></div><b style="font-size:10px">${rupiah(item.line_total)}</b></div>`).join('')}</div><div class="cart-total"><span>Subtotal</span><span>${rupiah(total)}</span></div><button class="button button-dark" style="width:100%" data-start-checkout>Lanjut ke checkout →</button>`;
     }
 
     function openCheckout() {
-      if (!state.cart.length) return;
-      $('#modalRoot').innerHTML = `<div class="overlay" data-overlay="checkout"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="checkoutTitle"><div class="dialog-head"><div><span class="eyebrow">DELIVERY DETAILS</span><h2 id="checkoutTitle">Alamat tujuan</h2><p>Stok akan disiapkan setelah pesanan dibuat.</p></div><button class="close-button" data-close-modal>×</button></div><form id="checkoutForm" class="dialog-body"><div id="checkoutNotice" class="notice"></div><div class="field"><label>Nama penerima</label><input name="recipient_name" value="${escapeHtml(state.user.full_name)}" maxlength="100" required></div><div class="field"><label>Nomor telepon</label><input name="phone" type="tel" placeholder="08..." minlength="8" maxlength="24" required></div><div class="field"><label>Alamat lengkap</label><textarea name="address" minlength="10" maxlength="500" required></textarea></div><div class="field"><label>Catatan (opsional)</label><input name="notes" maxlength="500"></div><div class="cart-total"><span>Total pesanan</span><span>${rupiah(state.cart.reduce((sum, item) => sum + item.line_total, 0))}</span></div><button class="button button-dark" style="width:100%" type="submit">Buat pesanan →</button></form></section></div>`;
+      if (state.user?.role !== 'customer' || !state.cart.length) return;
+      const total = state.cart.reduce((sum, item) => sum + item.line_total, 0);
+      const quantity = state.cart.reduce((sum, item) => sum + item.quantity, 0);
+      $('#modalRoot').innerHTML = `
+        <div class="overlay" data-overlay="checkout"><section class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="checkoutTitle">
+          <div class="dialog-head"><div><span class="eyebrow">CHECKOUT</span><h2 id="checkoutTitle">Lengkapi pesanan</h2><p>Periksa alamat, metode pembayaran, dan total sebelum membuat pesanan.</p></div><button class="close-button" type="button" data-close-modal aria-label="Tutup checkout">×</button></div>
+          <form id="checkoutForm" class="dialog-body">
+            <div class="checkout-layout">
+              <fieldset class="checkout-section"><legend>1. Alamat pengiriman</legend>
+                <div class="field"><label for="checkoutRecipient">Nama penerima</label><input id="checkoutRecipient" name="recipient_name" value="${escapeHtml(state.user.full_name)}" autocomplete="shipping name" maxlength="100" required></div>
+                <div class="field"><label for="checkoutPhone">Nomor telepon</label><input id="checkoutPhone" name="phone" type="tel" autocomplete="shipping tel" placeholder="08…" minlength="8" maxlength="24" required></div>
+                <div class="field"><label for="checkoutAddress">Alamat lengkap</label><textarea id="checkoutAddress" name="address" autocomplete="shipping street-address" minlength="10" maxlength="500" required></textarea></div>
+                <div class="field"><label for="checkoutNotes">Catatan kurir (opsional)</label><input id="checkoutNotes" name="notes" maxlength="500" placeholder="Contoh: pagar hijau"></div>
+              </fieldset>
+              <fieldset class="checkout-section" aria-describedby="paymentHint"><legend>2. Metode pembayaran</legend>
+                <p id="paymentHint" class="checkout-hint">${state.demoPayments ? 'QRIS, kartu, dan gerai ritel hanya simulasi. Tidak ada uang nyata atau data kartu yang diproses.' : 'Saat ini hanya bayar di tempat yang tersedia.'}</p>
+                <div class="payment-options">${paymentOptions.map(({ id, label, logo }) => `
+                  <label class="payment-option">
+                    <input type="radio" name="payment_method" value="${id}" ${id === 'cod' ? 'checked' : state.demoPayments ? '' : 'disabled'}>
+                    <svg class="payment-logo" viewBox="0 0 43 20" aria-hidden="true" focusable="false">${logo}</svg>
+                    <span class="payment-copy"><strong>${label}</strong><small>${id === 'cod' ? 'Bayar saat pesanan diterima' : state.demoPayments ? 'Simulasi pembayaran' : 'Belum tersedia'}</small></span>
+                  </label>`).join('')}
+                </div>
+              </fieldset>
+            </div>
+            <div class="checkout-summary"><strong>Ringkasan pesanan</strong><div class="cart-total"><span>Total · ${quantity} barang</span><span>${rupiah(total)}</span></div></div>
+            <p id="checkoutNotice" class="notice" role="alert"></p>
+            <div class="checkout-actions"><button class="button button-line" type="button" data-back-cart>← Kembali ke tas</button><button class="button button-dark" type="submit">Buat pesanan →</button></div>
+          </form>
+        </section></div>`;
       $('#checkoutForm').addEventListener('submit', submitCheckout);
+      $('#checkoutRecipient').focus({ preventScroll: true });
     }
 
     async function submitCheckout(event) {
       event.preventDefault();
-      const values = Object.fromEntries(new FormData(event.currentTarget).entries());
+      const form = event.currentTarget;
+      const button = $('button[type="submit"]', form);
+      if (button.disabled) return;
+      const values = Object.fromEntries(new FormData(form).entries());
+      const notice = $('#checkoutNotice', form);
+      notice.textContent = '';
+      const controls = $$('fieldset, button', form.closest('.dialog')).filter((control) => !control.disabled);
+      controls.forEach((control) => { control.disabled = true; });
+      button.textContent = 'Membuat pesanan…';
       try {
         const order = await api('/api/checkout', { method: 'POST', body: JSON.stringify(values) });
+        state.cart = [];
+        updateHeader();
         closeModal();
-        await refreshCart();
         showView('orders');
-        toast(`Pesanan ${order.order_number} dibuat. Unggah bukti transfer untuk diproses.`);
-      } catch (error) { $('#checkoutNotice').textContent = error.message; }
+        toast(order.payment_method === 'cod'
+          ? `Pesanan ${order.order_number} dibuat. Bayar saat pesanan diterima.`
+          : `Pesanan ${order.order_number} dibuat. Lanjutkan simulasi di Pesanan saya.`);
+      } catch (error) { notice.textContent = error.message; }
+      finally {
+        controls.forEach((control) => { control.disabled = false; });
+        button.textContent = 'Buat pesanan →';
+      }
     }
 
     async function loadOrders() {
@@ -635,60 +1025,166 @@
             </div>
             <div class="detail-small" style="margin:12px 0">${order.items.map((item) => `${escapeHtml(item.product_name)} × ${item.quantity}`).join(' · ')}</div>
             <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><strong>${rupiah(order.subtotal)}</strong><span class="detail-small">${escapeHtml(order.recipient_name)} · ${escapeHtml(order.phone)}</span></div>
+            <div class="detail-small">Pembayaran: ${escapeHtml(paymentLabels[order.payment_method] || order.payment_method)} · ${order.payment_status === 'paid' ? 'Lunas' : order.payment_method === 'cod' && order.status !== 'cancelled' ? 'Bayar saat diterima' : 'Belum dibayar'}</div>
             ${order.rejection_reason ? `<p class="notice" style="margin-top:10px">Alasan penolakan: ${escapeHtml(order.rejection_reason)}</p>` : ''}
-            ${order.status === 'awaiting_proof' || order.status === 'rejected' ? `<form class="proof-form" data-order-id="${order.id}" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px"><input type="file" name="file" accept="image/png,image/jpeg,image/webp,application/pdf" required><button class="button button-line" type="submit">Unggah bukti bayar</button><span class="detail-small">PDF / PNG / JPEG / WebP · maks. 7 MB</span></form>` : ''}
+            <div class="tracking-list">
+              ${(order.events || []).map((event) => `<div class="tracking-step"><strong>${escapeHtml(statusText[event.status] || event.status)}</strong><span>${escapeHtml(event.note)} · ${escapeHtml(new Date(event.created_at).toLocaleString('id-ID'))}</span></div>`).join('')}
+            </div>
+            ${order.tracking_number ? `<div class="detail-small" style="margin-top:8px">Nomor resi: <strong>${escapeHtml(order.tracking_number)}</strong></div>` : ''}
+            ${order.status === 'awaiting_payment' && order.payment_is_demo && state.demoPayments ? `<button class="button button-dark" type="button" data-pay-order="${order.id}" style="margin-top:12px">Konfirmasi pembayaran demo</button><span class="detail-small">Mode demo; tidak memproses uang nyata.</span>` : ''}
+            ${['awaiting_proof', 'rejected'].includes(order.status) || (order.status === 'awaiting_payment' && !(order.payment_is_demo && state.demoPayments)) ? '<p class="detail-small">Pembayaran online tidak tersedia untuk pesanan ini. Hubungi bantuan jika perlu melanjutkan.</p>' : ''}
             ${order.proof_decision === 'approved' ? '<p class="detail-small">Pembayaran terverifikasi. Admin akan memproses pesananmu.</p>' : ''}
-            ${order.status === 'approved' ? `<form class="review-order-form" data-order-id="${order.id}" data-product-id="${order.items[0]?.product_id || ''}" style="margin-top:12px"><span class="detail-small">Pembayaran sudah disetujui. Buka detail produk untuk memberi ulasan.</span><div class="table-actions" style="margin-top:7px">${order.items.map((item) => `<button class="button button-line" type="button" data-review-product="${item.product_id}">Ulas ${escapeHtml(item.product_name)}</button>`).join('')}</div></form>` : ''}
+            ${order.payment_status === 'paid' && ['approved', 'delivered'].includes(order.status) ? `<form class="review-order-form" data-order-id="${order.id}" data-product-id="${order.items[0]?.product_id || ''}" style="margin-top:12px"><span class="detail-small">Pesanan sudah dibayar. Buka detail produk untuk memberi ulasan.</span><div class="table-actions" style="margin-top:7px">${order.items.map((item) => `<button class="button button-line" type="button" data-review-product="${item.product_id}">Ulas ${escapeHtml(item.product_name)}</button>`).join('')}</div></form>` : ''}
+            <div class="chat-box" data-chat-list="${order.id}"></div>
+            <form class="chat-form" data-chat-order="${order.id}" style="display:flex;gap:8px;margin-top:8px">
+              <input class="inline-input" name="message" maxlength="1000" placeholder="${order.seller_id || order.courier_id ? 'Hubungi penjual / kurir' : 'Penjual atau kurir belum ditugaskan'}" ${order.seller_id || order.courier_id ? '' : 'disabled'} required>
+              <button class="button button-line" type="submit" ${order.seller_id || order.courier_id ? '' : 'disabled'}>Kirim pesan</button>
+            </form>
           </article>`).join('');
+        await Promise.all(data.items.map((order) => loadOrderChat(order.id)));
       } catch (error) { $('#ordersList').innerHTML = `<div class="surface-body notice">${escapeHtml(error.message)}</div>`; }
     }
 
-    async function submitProof(event) {
-      event.preventDefault();
-      const form = event.target;
-      const orderId = form.dataset.orderId;
-      const file = new FormData(form);
-      const button = $('button[type="submit"]', form);
+    async function confirmDemoPayment(button) {
+      if (button.disabled || !state.demoPayments) return;
+      if (!confirm('Konfirmasi pembayaran demo untuk pesanan ini? Tidak ada transfer uang nyata.')) return;
       button.disabled = true;
       try {
-        const result = await api(`/api/orders/${orderId}/proof`, { method: 'POST', body: file });
-        toast(result.message);
+        const result = await api(`/api/orders/${Number(button.dataset.payOrder)}/pay`, {
+          method: 'POST',
+          body: JSON.stringify({ paid: true }),
+        });
+        toast(result.payment_status === 'paid' ? 'Pembayaran demo berhasil dikonfirmasi.' : 'Status pembayaran diperbarui.');
         await loadOrders();
-      } catch (error) { toast(error.message, true); button.disabled = false; }
+      } catch (error) {
+        toast(error.message, true);
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    async function loadWorkOrders() {
+      if (!['seller', 'courier', 'admin'].includes(state.user?.role)) return;
+      $('#workTitle').textContent = state.user.role === 'seller'
+        ? 'Dasbor penjual'
+        : state.user.role === 'courier' ? 'Daftar pengiriman' : 'Dasbor operasional';
+      $('#workSubtitle').textContent = state.user.role === 'seller'
+        ? 'Kemas pesanan yang sudah dibayar.'
+        : state.user.role === 'courier' ? 'Perbarui pengiriman dan nomor resi.' : 'Pantau pesanan lintas operasional.';
+      $('#workList').innerHTML = '<div class="surface-body spinner">Memuat pesanan kerja…</div>';
+      try {
+        const data = await api('/api/work/orders');
+        if (!data.items.length) {
+          $('#workList').innerHTML = '<div class="surface-body empty">Belum ada pesanan untuk ditangani.</div>';
+          return;
+        }
+        $('#workList').innerHTML = data.items.map((order) => `
+          <article style="padding:18px;border-bottom:1px solid var(--line)">
+            <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
+              <div><span class="eyebrow">${escapeHtml(order.order_number)}</span><span class="detail-small">${escapeHtml(order.recipient_name)} · ${escapeHtml(order.address)}</span></div>${statusTag(order.status)}
+            </div>
+            <div class="detail-small" style="margin:12px 0">${order.items.map((item) => `${escapeHtml(item.product_name)} × ${item.quantity}`).join(' · ')}</div>
+            ${order.tracking_number ? `<div class="detail-small">Nomor resi: <strong>${escapeHtml(order.tracking_number)}</strong></div>` : ''}
+            <div class="table-actions" style="margin-top:10px">
+              ${['seller', 'admin'].includes(state.user.role) && ['approved', 'paid'].includes(order.status) ? `<button class="button button-line" type="button" data-tracking-status="packed" data-tracking-order="${order.id}">Kemas pesanan</button>` : ''}
+              ${['courier', 'admin'].includes(state.user.role) && order.status === 'packed' ? `<button class="button button-line" type="button" data-tracking-status="shipped" data-tracking-order="${order.id}">Kirim + isi resi</button>` : ''}
+              ${['courier', 'admin'].includes(state.user.role) && order.status === 'shipped' ? `<button class="button button-dark" type="button" data-tracking-status="delivered" data-tracking-order="${order.id}">Pesanan diterima</button>` : ''}
+            </div>
+            <div class="chat-box" data-chat-list="${order.id}"></div>
+            <form class="chat-form" data-chat-order="${order.id}" style="display:flex;gap:8px">
+              <input class="inline-input" name="message" maxlength="1000" placeholder="Tulis pesan untuk pembeli, penjual, atau kurir" required>
+              <button class="button button-line" type="submit">Kirim</button>
+            </form>
+          </article>`).join('');
+        await Promise.all(data.items.map((order) => loadOrderChat(order.id)));
+      } catch (error) {
+        $('#workList').innerHTML = `<div class="surface-body notice">${escapeHtml(error.message)}</div>`;
+      }
+    }
+
+    let adminSection = 'summary';
+    let adminRequest = 0;
+    let adminOrderItems = [];
+    const adminSectionNames = ['summary', 'orders', 'products', 'users', 'reports'];
+    const adminDate = (value) => new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(value));
+
+    function selectAdminSection(section, focus = true) {
+      if (!adminSectionNames.includes(section) || state.user?.role !== 'admin') return;
+      adminSection = section;
+      adminSectionNames.forEach(name => { $(`#admin-${name}`).hidden = name !== section; });
+      $$('.admin-tab').forEach(tab => {
+        if (tab.dataset.adminTab === section) tab.setAttribute('aria-current', 'page');
+        else tab.removeAttribute('aria-current');
+      });
+      if (focus) $(`#admin-${section} h1`).focus({ preventScroll: true });
+      return loadAdmin();
+    }
+
+    function renderAdminSummary(data) {
+      const { totals, series } = data;
+      $('#adminStats').innerHTML = [['Pendapatan lunas', rupiah(totals.revenue)], ['Pesanan lunas', totals.paid_orders], ['Total pesanan', totals.orders]].map(([label, value]) => `<dl class="admin-metric"><dt>${label}</dt><dd>${escapeHtml(value)}</dd></dl>`).join('');
+      $('#adminDateWindow').textContent = `${adminDate(data.from)} – ${adminDate(data.to)} · Tanggal pesanan (UTC) · IDR · Tanpa demo`;
+      $('#adminQueueCount').textContent = data.pending_reviews;
+      $('[data-admin-queue]').disabled = Number(data.pending_reviews) === 0;
+      const max = Math.max(1, ...series.map(day => Number(day.revenue) || 0));
+      const info = day => `${adminDate(day.date)} · ${rupiah(day.revenue)} · ${day.paid_orders} pesanan lunas`;
+      $('#adminChart').innerHTML = `<div class="admin-plot" aria-label="Grafik penjualan harian">${series.map((day, i) => `<button type="button" data-chart-day="${i}" aria-label="${escapeHtml(info(day))}" title="${escapeHtml(info(day))}"><span style="--level:${Math.max(2, 100 * (Number(day.revenue) || 0) / max)}%"></span></button>`).join('')}</div>`;
+      const show = index => { $('#adminChartReadout').textContent = info(series[index]); };
+      $$('#adminChart [data-chart-day]').forEach((bar, index) => {
+        ['focus', 'mouseenter', 'click'].forEach(event => bar.addEventListener(event, () => show(index)));
+      });
+      $('#adminChartReadout').textContent = totals.revenue ? 'Pilih batang untuk melihat rincian harian.' : 'Belum ada penjualan lunas pada rentang ini.';
     }
 
     async function loadAdmin() {
       if (state.user?.role !== 'admin') return;
+      const request = ++adminRequest;
+      const section = adminSection;
+      $("#adminWelcome").textContent = `Selamat datang, ${state.user.full_name.split(" ")[0]}`;
+      const root = $({ summary: '#adminStats', orders: '#adminOrders', products: '#adminProducts', users: '#adminUsers' }[section] || '#reportNotice');
+      const current = () => request === adminRequest && state.user?.role === 'admin';
+      if (section === 'reports') { setReportDates(); return; }
+      if (section === 'summary') {
+        $('#adminChart').replaceChildren(); $('#adminChartReadout').textContent = '';
+        $('#adminQueueCount').textContent = '—'; $('[data-admin-queue]').disabled = true;
+      }
+      root.innerHTML = '<p class="admin-state" role="status">Memuat data…</p>';
       try {
-        const [orders, users, products] = await Promise.all([
-          api('/api/admin/orders'),
-          api('/api/admin/users'),
-          api('/api/admin/products')
-        ]);
-        const waiting = orders.items.filter((item) => item.status === 'under_review').length;
-        $('#adminStats').innerHTML = `<div class="stat"><div class="stat-label">Total pesanan</div><div class="stat-value">${orders.items.length}</div></div><div class="stat"><div class="stat-label">Menunggu verifikasi</div><div class="stat-value">${waiting}</div></div><div class="stat"><div class="stat-label">Akun customer</div><div class="stat-value">${users.items.filter((item) => item.role === 'customer').length}</div></div>`;
-        renderAdminOrders(orders.items);
-        renderAdminProducts(products.items);
-        renderAdminUsers(users.items);
-        setReportDates();
-      } catch (error) { toast(error.message, true); }
+        if (section === 'summary') {
+          const data = await api(`/api/admin/dashboard?days=${encodeURIComponent($('#adminRange').value)}`);
+          if (current()) renderAdminSummary(data);
+        } else if (section === 'orders') {
+          const filter = $('#orderStatusFilter').value;
+          const [orders, users] = await Promise.all([api(`/api/admin/orders${filter ? `?status=${encodeURIComponent(filter)}` : ''}`), api('/api/admin/users')]);
+          if (current()) { adminOrderItems = orders.items; state.adminUsers = users.items; renderAdminOrders(); }
+        } else {
+          const data = await api(`/api/admin/${section}`);
+          if (!current()) return;
+          if (section === 'products') renderAdminProducts(data.items);
+          else { state.adminUsers = data.items; filterAdminUsers(); }
+        }
+      } catch (error) {
+        if (current()) root.innerHTML = `<div class="admin-state" role="alert">${escapeHtml(error.message)} <button class="button button-line" type="button" data-admin-retry>Coba lagi</button></div>`;
+      }
     }
 
-    async function loadAdminOrders() {
-      try {
-        const filter = $('#orderStatusFilter').value;
-        const params = filter ? `?status=${encodeURIComponent(filter)}` : '';
-        const data = await api(`/api/admin/orders${params}`);
-        renderAdminOrders(data.items);
-      } catch (error) { $('#adminOrders').innerHTML = `<div class="notice">${escapeHtml(error.message)}</div>`; }
+    function filterAdminUsers() {
+      const query = $('#adminUserSearch').value.trim().toLowerCase();
+      renderAdminUsers(state.adminUsers.filter(user => [user.full_name, user.username, user.role, {customer: 'pembeli', seller: 'penjual', courier: 'kurir', admin: 'admin'}[user.role]].some(value => String(value || '').toLowerCase().includes(query))));
     }
 
-    function renderAdminOrders(items) {
-      const filtered = $('#orderStatusFilter').value
-        ? items.filter((order) => order.status === $('#orderStatusFilter').value)
-        : items;
-      if (!filtered.length) { $('#adminOrders').innerHTML = '<div class="empty">Belum ada transaksi untuk ditampilkan.</div>'; return; }
-      $('#adminOrders').innerHTML = `<div class="table-wrap"><table><thead><tr><th>Pesanan</th><th>Customer / Penerima</th><th>Produk</th><th>Total</th><th>Status</th><th>Pembayaran</th></tr></thead><tbody>${filtered.map((order) => `<tr><td><strong>${escapeHtml(order.order_number)}</strong><span class="detail-small">${escapeHtml(new Date(order.created_at).toLocaleString('id-ID'))}</span></td><td>${escapeHtml(order.username)}<span class="detail-small">${escapeHtml(order.recipient_name)} · ${escapeHtml(order.phone)}</span></td><td>${order.items.map((item) => `${escapeHtml(item.product_name)} × ${item.quantity}`).join('<br>')}</td><td>${rupiah(order.subtotal)}</td><td>${statusTag(order.status)}${order.rejection_reason ? `<span class="detail-small">${escapeHtml(order.rejection_reason)}</span>` : ''}</td><td><div class="table-actions">${order.has_proof ? `<button class="button button-line" data-view-proof="${order.id}">Lihat bukti</button>` : '<span class="detail-small">Belum ada</span>'}${order.status === 'under_review' ? `<button class="button button-dark" data-decision="approve" data-order="${order.id}">Setujui</button><button class="button button-danger" data-decision="reject" data-order="${order.id}">Tolak</button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>`;
+    function renderAdminOrders() {
+      const search = $('#adminOrderSearch').value.trim().toLowerCase();
+      const filtered = adminOrderItems.filter(order => [order.order_number, order.username, ...order.items.map(item => item.product_name)].some(value => String(value || '').toLowerCase().includes(search)));
+      if (!filtered.length) { $('#adminOrders').innerHTML = `<div class="empty">${search ? 'Tidak ada hasil pencarian.' : 'Belum ada pesanan untuk status ini.'}</div>`; return; }
+      const assignment = (kind, order) => {
+        const people = state.adminUsers.filter(user => user.role === kind && user.active);
+        const title = kind === 'seller' ? 'Penjual' : 'Kurir';
+        const selected = order[`${kind}_id`];
+        if (!people.length) return `<p>${title}: ${escapeHtml(order[`${kind}_name`] || 'Belum ada akun aktif')}</p>`;
+        return `<div class="table-actions"><label for="${kind}-${order.id}">${title}</label><select class="inline-input" id="${kind}-${order.id}"><option value="">Pilih ${title.toLowerCase()}</option>${people.map(user => `<option value="${user.id}" ${user.id === selected ? 'selected' : ''}>${escapeHtml(user.full_name)}</option>`).join('')}</select><button class="button button-line" type="button" data-assign-role="${kind}" data-order="${order.id}">Atur</button></div>`;
+      };
+      $('#adminOrders').innerHTML = `<div class="table-wrap" tabindex="0" aria-label="Daftar pesanan"><table><thead><tr><th>Pesanan</th><th>Total</th><th>Pembayaran</th><th>Operasional</th></tr></thead><tbody>${filtered.map(order => `<tr><td><strong>${escapeHtml(order.order_number)}</strong><span class="detail-small">@${escapeHtml(order.username)} · ${escapeHtml(adminDate(order.created_at))}</span></td><td>${rupiah(order.subtotal)}</td><td>${escapeHtml(paymentLabels[order.payment_method] || order.payment_method)} · ${order.payment_status === 'paid' ? 'Lunas' : 'Belum lunas'}${order.payment_is_demo ? ' · DEMO' : ''}${order.has_proof ? `<div class="table-actions"><button class="button button-line" type="button" data-view-proof="${order.id}">Lihat bukti</button>${order.status === 'under_review' ? `<button class="button button-dark" data-decision="approve" data-order="${order.id}">Setujui</button><button class="button button-danger" data-decision="reject" data-order="${order.id}">Tolak</button>` : ''}</div>` : ''}</td><td>${statusTag(order.status)}<details><summary>Detail & penugasan</summary><p>${order.items.map(item => `${escapeHtml(item.product_name)} × ${item.quantity}`).join(' · ')}</p>${order.rejection_reason ? `<p>${escapeHtml(order.rejection_reason)}</p>` : ''}${assignment('seller', order)}${assignment('courier', order)}</details></td></tr>`).join('')}</tbody></table></div>`;
     }
 
     function renderAdminProducts(items) {
@@ -697,7 +1193,11 @@
     }
 
     function renderAdminUsers(items) {
-      $('#adminUsers').innerHTML = `<div class="table-wrap"><table><thead><tr><th>Nama</th><th>Email</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody>${items.map((item) => `<tr><td><strong>${escapeHtml(item.full_name)}</strong><span class="detail-small">@${escapeHtml(item.username)}</span></td><td>${escapeHtml(item.email)}</td><td>${escapeHtml(item.role)}</td><td>${item.active ? '<span class="status approved">Aktif</span>' : '<span class="status rejected">Nonaktif</span>'}</td><td>${item.id !== state.user.id ? `<button class="button ${item.active ? 'button-danger' : 'button-line'}" data-toggle-user="${item.id}" data-active="${!item.active}">${item.active ? 'Nonaktifkan' : 'Aktifkan'}</button>` : '<span class="detail-small">Akun kamu</span>'}</td></tr>`).join('')}</tbody></table></div>`;
+      if (!items.length) { $('#adminUsers').innerHTML = '<div class="empty">Tidak ada akun yang cocok.</div>'; return; }
+      const roleOptions = (role) => ['customer', 'seller', 'courier', 'admin'].map((value) =>
+        `<option value="${value}" ${role === value ? 'selected' : ''}>${{ customer: 'Pembeli', seller: 'Penjual', courier: 'Kurir', admin: 'Admin' }[value]}</option>`
+      ).join('');
+      $('#adminUsers').innerHTML = `<div class="table-wrap"><table><thead><tr><th>Nama</th><th>Email</th><th>Role</th><th>Status</th><th>Aksi</th></tr></thead><tbody>${items.map((item) => `<tr><td><strong>${escapeHtml(item.full_name)}</strong><span class="detail-small">@${escapeHtml(item.username)}</span></td><td>${escapeHtml(item.email)}</td><td><div class="table-actions"><select class="inline-input" id="role-${item.id}" ${item.id === state.user.id ? 'disabled' : ''}>${roleOptions(item.role)}</select>${item.id !== state.user.id ? `<button class="button button-line" data-save-role="${item.id}">Simpan role</button>` : ''}</div></td><td>${item.active ? '<span class="status approved">Aktif</span>' : '<span class="status rejected">Nonaktif</span>'}</td><td>${item.id !== state.user.id ? `<button class="button ${item.active ? 'button-danger' : 'button-line'}" data-toggle-user="${item.id}" data-active="${!item.active}">${item.active ? 'Nonaktifkan' : 'Aktifkan'}</button>` : '<span class="detail-small">Akun kamu</span>'}</td></tr>`).join('')}</tbody></table></div>`;
     }
 
     function setReportDates() {
@@ -713,6 +1213,7 @@
       const from = $('#reportFrom').value;
       const to = $('#reportTo').value;
       if (!from || !to) { $('#reportNotice').textContent = 'Pilih tanggal awal dan akhir terlebih dahulu.'; return; }
+      if (from > to) { $('#reportNotice').textContent = 'Tanggal awal harus sebelum atau sama dengan tanggal akhir.'; return; }
       try {
         const response = await api(`/api/admin/reports?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&format=${format}`);
         const blob = await response.blob();
@@ -741,9 +1242,9 @@
       const body = new FormData(form);
       try {
         const result = await api(id ? `/api/admin/products/${id}` : '/api/admin/products', { method: id ? 'PUT' : 'POST', body });
+        resetProductForm();
         $('#productNotice').textContent = result.message;
         $('#productNotice').classList.add('success');
-        resetProductForm();
         await loadAdmin();
         await loadProducts();
       } catch (error) { $('#productNotice').textContent = error.message; }
@@ -794,8 +1295,14 @@
         const response = await api(`/api/orders/${orderId}/proof`);
         const blob = await response.blob();
         const url = URL.createObjectURL(blob);
-        window.open(url, '_blank', 'noopener');
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        const modal = $('#adminProofDialog');
+        if (state.user?.role !== 'admin' || !$('#adminView').classList.contains('active') || modal.open) { URL.revokeObjectURL(url); return; }
+        const element = document.createElement(blob.type.startsWith('image/') ? 'img' : 'a');
+        if (element.tagName === 'IMG') { element.src = url; element.alt = 'Bukti pembayaran'; }
+        else { element.href = url; element.download = 'bukti-pembayaran.pdf'; element.textContent = 'Unduh bukti PDF'; }
+        $('#adminProofBody').replaceChildren(element);
+        modal.addEventListener('close', () => { URL.revokeObjectURL(url); $('#adminProofBody').replaceChildren(); }, { once: true });
+        modal.showModal();
       } catch (error) { toast(error.message, true); }
     }
 
@@ -809,14 +1316,108 @@
       } catch (error) { toast(error.message, true); }
     }
 
+    async function saveUserRole(id) {
+      const role = $(`#role-${id}`).value;
+      try {
+        const result = await api(`/api/admin/users/${id}/role`, {
+          method: 'PATCH',
+          body: JSON.stringify({ role }),
+        });
+        toast(result.message);
+        await loadAdmin();
+      } catch (error) {
+        toast(error.message, true);
+      }
+    }
+
+    async function assignOrderRole(orderId, role) {
+      const selector = $(`#${role}-${orderId}`);
+      const selectedId = Number(selector?.value);
+      if (!selectedId) {
+        toast(`Pilih ${role === 'seller' ? 'penjual' : 'kurir'} terlebih dahulu.`, true);
+        return;
+      }
+      try {
+        const endpoint = role === 'seller' ? 'seller' : 'courier';
+        const key = role === 'seller' ? 'seller_id' : 'courier_id';
+        await api(`/api/admin/orders/${orderId}/${endpoint}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ [key]: selectedId }),
+        });
+        toast(`${role === 'seller' ? 'Penjual' : 'Kurir'} berhasil ditugaskan.`);
+        await loadAdmin();
+      } catch (error) {
+        toast(error.message, true);
+      }
+    }
+
+    async function updateTracking(orderId, status) {
+      let trackingNumber = '';
+      if (status === 'shipped') {
+        trackingNumber = prompt('Nomor resi pengiriman:');
+        if (!trackingNumber || !trackingNumber.trim()) {
+          toast('Nomor resi wajib diisi untuk status dikirim.', true);
+          return;
+        }
+      }
+      try {
+        await api(`/api/orders/${orderId}/tracking`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status, tracking_number: trackingNumber }),
+        });
+        toast('Status pesanan diperbarui.');
+        await loadWorkOrders();
+      } catch (error) {
+        toast(error.message, true);
+      }
+    }
+
+    async function loadOrderChat(orderId) {
+      const chatList = document.querySelector(`[data-chat-list="${orderId}"]`);
+      if (!chatList) return;
+      try {
+        const data = await api(`/api/orders/${orderId}/messages`);
+        chatList.innerHTML = data.items.map((message) => `
+          <div class="chat-message ${message.sender_id === state.user.id ? 'mine' : ''}">
+            <strong>${escapeHtml(message.sender_name)}</strong><br>${escapeHtml(message.message)}
+          </div>`).join('');
+        chatList.scrollTop = chatList.scrollHeight;
+      } catch (error) {
+        chatList.innerHTML = `<span class="detail-small">${escapeHtml(error.message)}</span>`;
+      }
+    }
+
+    async function sendOrderMessage(event) {
+      event.preventDefault();
+      const form = event.target;
+      const orderId = Number(form.dataset.chatOrder);
+      const input = $('input[name="message"]', form);
+      const message = input.value.trim();
+      if (!message) return;
+      try {
+        await api(`/api/orders/${orderId}/messages`, {
+          method: 'POST',
+          body: JSON.stringify({ message }),
+        });
+        input.value = '';
+        await loadOrderChat(orderId);
+      } catch (error) {
+        toast(error.message, true);
+      }
+    }
+
     document.addEventListener('click', async (event) => {
-      if (event.target.classList.contains('overlay')) { closeModal(); return; }
+      if (event.target.classList.contains('overlay')) {
+        if (!$('#checkoutForm button[type="submit"]:disabled')) closeModal();
+        return;
+      }
       const target = event.target.closest('button, a, [data-product]');
       if (!target) return;
       if (target.dataset.view) { event.preventDefault(); showView(target.dataset.view); }
       if (target.dataset.scroll) document.getElementById(target.dataset.scroll)?.scrollIntoView({ behavior: 'smooth' });
-      if (target.id === 'accountButton') state.user ? logout() : openAuth();
-      if (target.id === 'cartButton') { await refreshCart().catch((error) => toast(error.message, true)); openCart(); }
+      if (target.id === 'accountButton') state.user ? openProfile() : openAuth();
+      if (target.id === 'cartButton') { await refreshCart().catch((error) => toast(error.message, true)); openCart(); focusModal(target); }
+      if (target.hasAttribute('data-browse-catalog')) { closeModal(); showView('home'); $('#catalogTitle').focus(); }
       if (target.dataset.closeModal !== undefined) closeModal();
       if (target.dataset.authMode) openAuth(target.dataset.authMode);
       if (target.dataset.addCart) { event.stopPropagation(); await addToCart(Number(target.dataset.addCart)); if ($('#cartBody')) { await refreshCart(); renderCart(); } }
@@ -826,10 +1427,11 @@
         if (item) await updateQuantity(item.product_id, item.quantity + Number(target.dataset.delta));
       }
       if (target.hasAttribute('data-start-checkout')) openCheckout();
-      if (target.dataset.adminTab) {
-        $$('.admin-tab').forEach((tab) => tab.classList.toggle('active', tab === target));
-        $$('.admin-panel').forEach((panel) => panel.classList.toggle('active', panel.id === `admin-${target.dataset.adminTab}`));
-      }
+      if (target.hasAttribute('data-back-cart')) openCart();
+      if (target.dataset.adminTab) selectAdminSection(target.dataset.adminTab);
+      if (target.hasAttribute('data-admin-refresh') || target.hasAttribute('data-admin-retry')) loadAdmin();
+      if (target.hasAttribute('data-admin-queue')) { $('#orderStatusFilter').value = 'under_review'; $('#adminOrderSearch').value = ''; selectAdminSection('orders'); }
+      if (target.hasAttribute('data-admin-close-proof')) $('#adminProofDialog').close();
       if (target.dataset.reportFormat) downloadReport(target.dataset.reportFormat);
       if (target.dataset.editProduct) editProduct(Number(target.dataset.editProduct));
       if (target.dataset.deleteProduct) archiveProduct(Number(target.dataset.deleteProduct));
@@ -837,22 +1439,40 @@
       if (target.dataset.viewProof) viewProof(Number(target.dataset.viewProof));
       if (target.dataset.toggleUser) toggleUser(Number(target.dataset.toggleUser), target.dataset.active === 'true');
       if (target.dataset.reviewProduct) openProduct(Number(target.dataset.reviewProduct));
+      if (target.dataset.payOrder) confirmDemoPayment(target);
+      if (target.hasAttribute('data-profile-admin')) { closeModal(); showView('admin'); }
+      if (target.hasAttribute('data-profile-seller') || target.hasAttribute('data-profile-courier')) { closeModal(); showView('work'); }
+      if (target.hasAttribute('data-profile-logout')) logout();
+      if (target.dataset.trackingStatus) updateTracking(Number(target.dataset.trackingOrder), target.dataset.trackingStatus);
+      if (target.dataset.saveRole) saveUserRole(Number(target.dataset.saveRole));
+      if (target.dataset.assignRole) assignOrderRole(Number(target.dataset.order), target.dataset.assignRole);
     });
 
     document.addEventListener('submit', (event) => {
-      if (event.target.matches('.proof-form')) submitProof(event);
+      if (event.target.matches('.chat-form')) sendOrderMessage(event);
     });
     $('#productForm').addEventListener('submit', submitProduct);
     $('#resetProductForm').addEventListener('click', resetProductForm);
-    $('#orderStatusFilter').addEventListener('change', loadAdminOrders);
+    $('#orderStatusFilter').addEventListener('change', loadAdmin);
+    $('#adminRange').addEventListener('change', loadAdmin);
+    $('#adminOrderSearch').addEventListener('input', renderAdminOrders);
+    $('#adminUserSearch').addEventListener('input', filterAdminUsers);
+    $('#adminQuickSearch').addEventListener('submit', event => {
+      event.preventDefault();
+      $('#orderStatusFilter').value = '';
+      $('#adminOrderSearch').value = $('#adminQuickInput').value;
+      selectAdminSection('orders');
+    });
     $('#searchInput').addEventListener('input', loadProducts);
     $('#categoryFilter').addEventListener('change', loadProducts);
     document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') closeModal();
+      if (event.key === 'Escape' && !$('#checkoutForm button[type="submit"]:disabled')) closeModal();
       if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('[data-product]')) openProduct(Number(event.target.dataset.product));
     });
 
     async function initialize() {
+      try { state.demoPayments = (await api('/api/health')).demo_payments === true; }
+      catch { state.demoPayments = false; }
       loadSession();
       if (state.token) {
         try {
@@ -861,8 +1481,8 @@
           if (state.user.role === 'customer') await refreshCart();
         } catch { clearSession(); }
       }
+      initializeHero();
       await loadProducts();
-      if (state.products.length) $('#heroImage').src = productImage(state.products[0].image_url);
     }
     initialize();
   </script>

@@ -2,7 +2,7 @@
 
 Project ini menjalankan dua aplikasi terpisah dalam satu Docker Compose:
 
-- **SRS STORE e-commerce** — katalog, akun customer/admin, ulasan, keranjang, checkout, unggah bukti pembayaran, approval, dan laporan transaksi.
+- **SRS STORE e-commerce** — katalog, akun pembeli/penjual/kurir/admin, ulasan, checkout, pelacakan pesanan, dan laporan transaksi.
 - **SRS SIEM** — dashboard Wazuh untuk pemantauan log Nginx dan MySQL melalui Fluent Bit.
 
 Kedua aplikasi menggunakan database dan port yang terpisah. Respons firewall SIEM hanya mengubah iptables pada network namespace Nginx di lab ini, tidak menyentuh firewall Windows/host.
@@ -37,20 +37,31 @@ Untuk Wazuh dashboard, gunakan `INDEXER_USERNAME` dan `INDEXER_PASSWORD`. Browse
 
 ## Alur e-commerce
 
-1. Daftar customer melalui halaman toko; password disimpan dalam bentuk hash. Login gagal, login admin, dan tindakan admin dicatat dalam `store-security.log` pada volume data toko.
+1. Daftar sebagai pembeli melalui halaman toko; password disimpan dalam bentuk hash dan wajib memakai kombinasi huruf besar/kecil, angka, serta simbol. Setelah lima percobaan password salah, login akun dikunci sementara. Login gagal, akses admin, dan tindakan admin dicatat dalam `store-security.log` pada volume data toko.
 2. Cari atau filter katalog, buka detail produk, lalu masukkan produk ke tas dan lanjutkan ke checkout.
-3. Buka **Pesanan** untuk mengunggah bukti transfer PDF/PNG/JPEG/WebP (maks. 7 MB). Status transaksi dapat dilacak di halaman tersebut.
-4. Admin masuk dengan akun awal dari `.env`, lalu membuka **Ruang admin → Pesanan & pembayaran** untuk memeriksa bukti dan menyetujui/menolak. Penolakan harus disertai alasan dan customer dapat mengunggah ulang.
-5. Produk/foto dikelola di tab **Produk**. Akun dapat dinonaktifkan di tab **Akun**. Tab **Laporan** mengekspor transaksi berdasarkan rentang tanggal ke PDF atau Excel.
-6. Customer hanya dapat mengulas produk yang pernah dibeli pada pesanan yang telah disetujui.
+3. Checkout baru tidak memerlukan bukti pembayaran. Stok dikurangi saat pesanan dibuat. COD tersedia tanpa gateway dan dibayar ketika pesanan diterima; QRIS, kartu debit/kredit, dan gerai ritel hanya tersedia dalam mode demo. Lihat [kontrak pembayaran dan persyaratan gateway](docs/store-payments.md).
+4. Admin menugaskan penjual/kurir di **Ruang admin**. Pesanan prabayar muncul di dasbor penjual yang ditugaskan setelah status berubah menjadi lunas; pesanan COD muncul sebelum pembayaran.
+5. Pembeli dapat melihat status, resi, dan percakapan dari **Pesanan Saya**. Penjual dan kurir memperbarui status melalui dasbor kerja. Admin tetap dapat membuka bukti transfer lama jika diperlukan.
+6. Produk/foto dikelola di tab **Produk**. Akun dapat dinonaktifkan di tab **Akun**. Tab **Laporan** mengekspor transaksi berdasarkan rentang tanggal ke PDF atau Excel. Pembeli hanya dapat mengulas produk yang telah dibayar.
 
-Foto bukti pembayaran disimpan privat dalam volume toko dan hanya dapat dibuka oleh pemilik pesanan atau admin. Foto produk yang diunggah dibatasi ke PNG/JPEG/WebP.
+Bukti pembayaran pesanan lama disimpan privat dalam volume toko dan hanya dapat dibuka oleh pemilik pesanan atau admin. Foto produk yang diunggah dibatasi ke PNG/JPEG/WebP.
+
+### Email verifikasi pendaftaran
+
+Isi `SMTP_HOST` dengan hostname penyedia SMTP (tanpa skema URL), dan `SMTP_FROM` dengan alamat pengirim yang diizinkan penyedia (tanpa nama tampilan). Gunakan `SMTP_TLS_MODE=starttls` (default, port 587) atau `SMTP_TLS_MODE=implicit` (TLS sejak koneksi dibuka, default port 465). Isi `SMTP_PORT` hanya jika perlu mengganti port. Sertifikat dan hostname selalu diverifikasi; tidak ada mode plaintext.
+
+Isi `SMTP_USERNAME` dan `SMTP_PASSWORD` di `.env` dengan kredensial SMTP penyedia. Jika penyedia, seperti Gmail, mensyaratkan password aplikasi, gunakan password aplikasi, bukan password login biasa. Kosongkan keduanya hanya jika relay memang mengizinkan pengiriman tanpa autentikasi. Jangan commit `.env` atau bagikan kredensial. Setelah mengubah `.env`, jalankan `docker compose up -d --build --force-recreate storefront` agar container memakai konfigurasi terbaru. Jika menjalankan Uvicorn langsung, ekspor variabel tersebut terlebih dahulu; aplikasi tidak membaca `.env` secara otomatis.
+
+Jika permintaan kode gagal dengan HTTP 503, periksa `store-security.log` pada volume toko: `smtp_configuration_invalid` berarti konfigurasi tidak lengkap atau tidak valid, dan `smtp_delivery_failed` mencatat tahap kegagalan (`connect`, `starttls`, `auth`, atau `send`) tanpa isi email atau kredensial. Periksa akses jaringan ke host/port SMTP dari container serta izin akun untuk mengirim dari `SMTP_FROM`. Jika permintaan berhasil tetapi email tidak terlihat, periksa folder spam dan status pengiriman pada penyedia; penerimaan oleh server SMTP tidak menjamin email masuk inbox.
+
+Kode enam digit berlaku 10 menit, maksimal lima tebakan per kode, dan pengiriman ulang dibatasi 60 detik. Kode disimpan sebagai HMAC dengan secret aplikasi, tidak dikembalikan melalui API, dan dikonsumsi setelah pendaftaran berhasil. Minta kode baru jika kode diterbitkan sebelum pembaruan ini. Akun lama tetap dapat masuk tanpa SMTP. Jalankan `uv run --no-project --python 3.13 --with-requirements requirements-test.txt python -m unittest store.test_otp -v` untuk menguji alur tanpa mengirim email nyata.
 
 ## Pengujian
 
 ```powershell
 python -m pip install -r requirements-test.txt
-python -m unittest store.test_store -v
+python -m unittest store.test_store store.test_otp -v
+node --test store/test_buyer_ui.mjs store/test_admin_ui.mjs
 ```
 
 Tes memakai database sementara dan tidak mengubah data toko yang berjalan.

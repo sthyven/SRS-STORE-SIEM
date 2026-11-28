@@ -1,6 +1,12 @@
 """SRS STORE e-commerce application, kept separate from the SIEM console."""
 
 import io
+import hmac
+import smtplib
+import ssl
+from email.errors import MessageError
+from email.headerregistry import Address
+from email.message import EmailMessage
 import json
 import logging
 import os
@@ -8,13 +14,17 @@ import re
 import secrets
 import sqlite3
 import uuid
-from contextlib import contextmanager, asynccontextmanager
+from contextlib import contextmanager, asynccontextmanager, suppress
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from starlette.concurrency import run_in_threadpool
+from PIL import Image, ImageOps, UnidentifiedImageError
 from fastapi.staticfiles import StaticFiles
 from jose import JWTError, jwt
 from openpyxl import Workbook
@@ -39,6 +49,8 @@ if len(JWT_SECRET) < 32:
     raise RuntimeError("JWT_SECRET harus memiliki sedikitnya 32 karakter.")
 ACCESS_TOKEN_MINUTES = 20
 REFRESH_TOKEN_DAYS = 7
+MAX_LOGIN_ATTEMPTS = 5
+LOGIN_LOCK_MINUTES = 15
 MAX_PRODUCT_IMAGE_BYTES = 5 * 1024 * 1024
 MAX_PROOF_BYTES = 7 * 1024 * 1024
 PASSWORDS = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
@@ -53,11 +65,16 @@ if not store_logger.handlers:
     store_logger.addHandler(handler)
 
 
+class EmailCodeInput(BaseModel):
+    email: str = Field(min_length=5, max_length=120)
+
+
 class RegisterInput(BaseModel):
     full_name: str = Field(min_length=2, max_length=80)
     username: str = Field(min_length=3, max_length=30, pattern=r"^[a-zA-Z0-9_]+$")
     email: str = Field(min_length=5, max_length=120)
     password: str = Field(min_length=8, max_length=128)
+    email_code: str = Field(pattern=r"^[0-9]{6}$")
 
     @field_validator("full_name")
     @classmethod
@@ -73,7 +90,33 @@ class RegisterInput(BaseModel):
         normalized = value.strip().lower()
         if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", normalized):
             raise ValueError("Format email tidak valid.")
+        if len(normalized) > 120:
+            raise ValueError("Email maksimal 120 karakter.")
+        local, domain = normalized.rsplit("@", 1)
+        if ".." in local or local.startswith(".") or local.endswith("."):
+            raise ValueError("Format alamat email tidak valid.")
+        if domain in {"gmail.com", "googlemail.com"}:
+            gmail_local = local.replace(".", "")
+            if not 6 <= len(gmail_local) <= 30:
+                raise ValueError("Alamat Gmail harus terdiri dari minimal 6 karakter.")
+            if not re.fullmatch(r"[a-z0-9]+(?:\.[a-z0-9]+)*", local):
+                raise ValueError("Format alamat Gmail tidak valid.")
         return normalized
+
+    @field_validator("password")
+    @classmethod
+    def strong_password(cls, value: str) -> str:
+        if not re.search(r"[A-Z]", value):
+            raise ValueError("Password harus memiliki huruf kapital.")
+        if not re.search(r"[a-z]", value):
+            raise ValueError("Password harus memiliki huruf kecil.")
+        if not re.search(r"\d", value):
+            raise ValueError("Password harus memiliki angka.")
+        if not re.search(r"[^\w\s]", value):
+            raise ValueError("Password harus memiliki karakter khusus.")
+        if re.search(r"(.)\1{3,}", value):
+            raise ValueError("Password tidak boleh berisi karakter yang berulang terlalu banyak.")
+        return value
 
 
 class LoginInput(BaseModel):
@@ -90,6 +133,7 @@ class CheckoutInput(BaseModel):
     phone: str = Field(min_length=8, max_length=24)
     address: str = Field(min_length=10, max_length=500)
     notes: str = Field(default="", max_length=500)
+    payment_method: Literal["qris", "card", "retail", "cod"] = "cod"
 
     @field_validator("phone")
     @classmethod
@@ -112,6 +156,31 @@ class OrderDecision(BaseModel):
 
 class AccountStatus(BaseModel):
     active: bool
+
+
+class AccountRole(BaseModel):
+    role: str = Field(pattern=r"^(customer|seller|courier|admin)$")
+
+
+class CourierAssignment(BaseModel):
+    courier_id: int
+
+
+class SellerAssignment(BaseModel):
+    seller_id: int
+
+
+class ChatMessageInput(BaseModel):
+    message: str = Field(min_length=1, max_length=1000)
+
+
+class DemoPaymentConfirmInput(BaseModel):
+    paid: Literal[True]
+
+
+class TrackingUpdate(BaseModel):
+    status: str = Field(pattern=r"^(packed|shipped|delivered)$")
+    tracking_number: str = Field(default="", max_length=100)
 
 
 def utc_now() -> str:
@@ -154,15 +223,28 @@ SEED_PRODUCTS = (
 def init_db() -> None:
     with get_db() as conn:
         conn.executescript("""
+            CREATE TABLE IF NOT EXISTS store_email_codes (
+                email TEXT PRIMARY KEY,
+                code_hash TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                sent_at TEXT NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0
+            );
             CREATE TABLE IF NOT EXISTS store_users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 full_name TEXT NOT NULL,
                 username TEXT NOT NULL UNIQUE,
                 email TEXT NOT NULL UNIQUE,
                 password_hash TEXT NOT NULL,
-                role TEXT NOT NULL DEFAULT 'customer' CHECK (role IN ('customer', 'admin')),
+                role TEXT NOT NULL DEFAULT 'customer' CHECK (role IN ('customer', 'seller', 'courier', 'admin')),
                 active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+                failed_login_attempts INTEGER NOT NULL DEFAULT 0,
+                locked_until TEXT,
                 created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS store_user_avatars (
+                user_id INTEGER PRIMARY KEY REFERENCES store_users(id) ON DELETE CASCADE,
+                image BLOB NOT NULL
             );
             CREATE TABLE IF NOT EXISTS store_sessions (
                 session_id TEXT PRIMARY KEY,
@@ -202,12 +284,19 @@ def init_db() -> None:
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 order_number TEXT NOT NULL UNIQUE,
                 user_id INTEGER NOT NULL REFERENCES store_users(id),
+                seller_id INTEGER REFERENCES store_users(id),
+                courier_id INTEGER REFERENCES store_users(id),
                 recipient_name TEXT NOT NULL,
                 phone TEXT NOT NULL,
                 address TEXT NOT NULL,
                 notes TEXT NOT NULL DEFAULT '',
                 subtotal INTEGER NOT NULL CHECK (subtotal >= 0),
-                status TEXT NOT NULL CHECK (status IN ('awaiting_proof', 'under_review', 'approved', 'rejected')),
+                payment_method TEXT NOT NULL DEFAULT 'cod'
+                    CHECK (payment_method IN ('bank_transfer', 'virtual_account', 'e_wallet', 'qris', 'card', 'retail', 'cod')),
+                payment_is_demo INTEGER NOT NULL DEFAULT 0 CHECK (payment_is_demo IN (0, 1)),
+                payment_status TEXT NOT NULL DEFAULT 'pending' CHECK (payment_status IN ('pending', 'paid', 'failed', 'refunded')),
+                status TEXT NOT NULL CHECK (status IN ('awaiting_payment', 'awaiting_proof', 'under_review', 'paid', 'packed', 'shipped', 'delivered', 'approved', 'rejected', 'cancelled')),
+                tracking_number TEXT NOT NULL DEFAULT '',
                 current_proof_id INTEGER,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
@@ -230,10 +319,138 @@ def init_db() -> None:
                 decision TEXT NOT NULL DEFAULT 'pending' CHECK (decision IN ('pending', 'approved', 'rejected')),
                 rejection_reason TEXT NOT NULL DEFAULT ''
             );
+            CREATE TABLE IF NOT EXISTS store_order_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                order_id INTEGER NOT NULL REFERENCES store_orders(id),
+                status TEXT NOT NULL,
+                note TEXT NOT NULL DEFAULT '',
+                created_by INTEGER REFERENCES store_users(id),
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS store_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                order_id INTEGER REFERENCES store_orders(id),
+                sender_id INTEGER NOT NULL REFERENCES store_users(id),
+                recipient_id INTEGER NOT NULL REFERENCES store_users(id),
+                message TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
             CREATE INDEX IF NOT EXISTS idx_store_orders_user ON store_orders(user_id, created_at);
             CREATE INDEX IF NOT EXISTS idx_store_orders_status ON store_orders(status, created_at);
             CREATE INDEX IF NOT EXISTS idx_store_order_items_order ON store_order_items(order_id);
         """)
+
+        migrations = {
+            "store_users": (
+                ("failed_login_attempts", "INTEGER NOT NULL DEFAULT 0"),
+                ("locked_until", "TEXT"),
+            ),
+            "store_orders": (
+                ("seller_id", "INTEGER"),
+                ("courier_id", "INTEGER"),
+                ("payment_method", "TEXT NOT NULL DEFAULT 'bank_transfer'"),
+                ("payment_status", "TEXT NOT NULL DEFAULT 'pending'"),
+                ("tracking_number", "TEXT NOT NULL DEFAULT ''"),
+            ),
+        }
+        for table, columns in migrations.items():
+            existing_columns = {
+                row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()
+            }
+            for column, definition in columns:
+                if column not in existing_columns:
+                    conn.execute(
+                        f"ALTER TABLE {table} ADD COLUMN {column} {definition}"
+                    )
+
+        conn.execute("PRAGMA foreign_keys = OFF")
+        users_sql = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='store_users'"
+        ).fetchone()[0]
+        if "('customer', 'admin')" in users_sql:
+            conn.executescript("""
+                CREATE TABLE store_users_new (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    full_name TEXT NOT NULL,
+                    username TEXT NOT NULL UNIQUE,
+                    email TEXT NOT NULL UNIQUE,
+                    password_hash TEXT NOT NULL,
+                    role TEXT NOT NULL DEFAULT 'customer'
+                        CHECK (role IN ('customer', 'seller', 'courier', 'admin')),
+                    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+                    failed_login_attempts INTEGER NOT NULL DEFAULT 0,
+                    locked_until TEXT,
+                    created_at TEXT NOT NULL
+                );
+                INSERT INTO store_users_new
+                    (id, full_name, username, email, password_hash, role, active,
+                     failed_login_attempts, locked_until, created_at)
+                SELECT id, full_name, username, email, password_hash,
+                       role, active,
+                       COALESCE(failed_login_attempts, 0), locked_until, created_at
+                FROM store_users;
+                DROP TABLE store_users;
+                ALTER TABLE store_users_new RENAME TO store_users;
+            """)
+
+        conn.execute("BEGIN IMMEDIATE")
+        order_columns = {row["name"] for row in conn.execute("PRAGMA table_info(store_orders)")}
+        if "payment_is_demo" not in order_columns:
+            migration_sql = """
+                CREATE TABLE store_orders_new (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    order_number TEXT NOT NULL UNIQUE,
+                    user_id INTEGER NOT NULL REFERENCES store_users(id),
+                    seller_id INTEGER REFERENCES store_users(id),
+                    courier_id INTEGER REFERENCES store_users(id),
+                    recipient_name TEXT NOT NULL,
+                    phone TEXT NOT NULL,
+                    address TEXT NOT NULL,
+                    notes TEXT NOT NULL DEFAULT '',
+                    subtotal INTEGER NOT NULL CHECK (subtotal >= 0),
+                    payment_method TEXT NOT NULL DEFAULT 'cod'
+                        CHECK (payment_method IN ('bank_transfer', 'virtual_account', 'e_wallet', 'qris', 'card', 'retail', 'cod')),
+                    payment_is_demo INTEGER NOT NULL DEFAULT 0 CHECK (payment_is_demo IN (0, 1)),
+                    payment_status TEXT NOT NULL DEFAULT 'pending'
+                        CHECK (payment_status IN ('pending', 'paid', 'failed', 'refunded')),
+                    status TEXT NOT NULL
+                        CHECK (status IN ('awaiting_payment', 'awaiting_proof', 'under_review',
+                                          'paid', 'packed', 'shipped', 'delivered',
+                                          'approved', 'rejected', 'cancelled')),
+                    tracking_number TEXT NOT NULL DEFAULT '',
+                    current_proof_id INTEGER,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                INSERT INTO store_orders_new
+                    (id, order_number, user_id, seller_id, courier_id,
+                     recipient_name, phone, address, notes, subtotal,
+                     payment_method, payment_is_demo, payment_status, status, tracking_number,
+                     current_proof_id, created_at, updated_at)
+                SELECT id, order_number, user_id,
+                       seller_id, courier_id,
+                       recipient_name, phone, address, notes, subtotal,
+                       payment_method,
+                       CASE WHEN payment_method IN ('virtual_account', 'e_wallet') THEN 1 ELSE 0 END,
+                       CASE WHEN payment_method = 'bank_transfer' AND payment_status = 'pending'
+                                 AND EXISTS (SELECT 1 FROM store_payment_proofs p
+                                             WHERE p.id = store_orders.current_proof_id
+                                               AND p.order_id = store_orders.id AND p.decision = 'approved')
+                            THEN 'paid' ELSE payment_status END,
+                       status,
+                       COALESCE(tracking_number, ''),
+                       current_proof_id, created_at, updated_at
+                FROM store_orders;
+                DROP TABLE store_orders;
+                ALTER TABLE store_orders_new RENAME TO store_orders;
+                CREATE INDEX idx_store_orders_user ON store_orders(user_id, created_at);
+                CREATE INDEX idx_store_orders_status ON store_orders(status, created_at);
+            """
+            # executescript would implicitly commit and release the write lock.
+            for statement in migration_sql.strip().rstrip(";").split(";"):
+                conn.execute(statement)
+        conn.commit()
+        conn.execute("PRAGMA foreign_keys = ON")
 
         admin_username = os.getenv("INITIAL_ADMIN_USERNAME", "").strip()
         admin_password = os.getenv("INITIAL_ADMIN_PASSWORD", "")
@@ -308,12 +525,12 @@ def make_session(user: dict[str, Any]) -> dict[str, str]:
     }
 
 
-def decode_token(token: str, expected_type: str) -> dict[str, Any]:
+def decode_token(token: str, *expected_types: str) -> dict[str, Any]:
     try:
         claims = jwt.decode(token, JWT_SECRET, algorithms=["HS256"])
     except JWTError as exc:
         raise HTTPException(status_code=401, detail="Sesi tidak valid atau telah kedaluwarsa.") from exc
-    if claims.get("type") != expected_type or not claims.get("sid"):
+    if claims.get("type") not in expected_types or not claims.get("sid") or not claims.get("sub"):
         raise HTTPException(status_code=401, detail="Jenis token tidak sesuai.")
     return claims
 
@@ -352,6 +569,15 @@ def require_admin(request: Request, user: dict[str, Any] = Depends(get_current_u
         raise HTTPException(status_code=403, detail="Halaman ini hanya untuk admin.")
     log_store_event("admin_area_access", username=user["username"], ip=client_ip(request), path=request.url.path)
     return user
+
+
+def require_role(*roles: str):
+    def guarded(request: Request, user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
+        if user["role"] not in roles:
+            log_store_event("role_access_denied", username=user["username"], ip=client_ip(request), roles=list(roles))
+            raise HTTPException(status_code=403, detail="Akun tidak memiliki hak akses untuk fitur ini.")
+        return user
+    return guarded
 
 
 def product_public(row: sqlite3.Row) -> dict[str, Any]:
@@ -409,18 +635,32 @@ def validate_image_url(value: str) -> str:
 def order_summary(conn: sqlite3.Connection, order_id: int) -> dict[str, Any]:
     order = conn.execute(
         """SELECT o.*, u.username, u.email,
+                  seller.full_name AS seller_name,
+                  courier.full_name AS courier_name,
                   (SELECT file_name FROM store_payment_proofs WHERE id = o.current_proof_id) AS proof_file,
                   (SELECT decision FROM store_payment_proofs WHERE id = o.current_proof_id) AS proof_decision,
                   (SELECT rejection_reason FROM store_payment_proofs WHERE id = o.current_proof_id) AS rejection_reason
-           FROM store_orders o JOIN store_users u ON u.id = o.user_id WHERE o.id = ?""",
+           FROM store_orders o
+           JOIN store_users u ON u.id = o.user_id
+           LEFT JOIN store_users seller ON seller.id = o.seller_id
+           LEFT JOIN store_users courier ON courier.id = o.courier_id
+           WHERE o.id = ?""",
         (order_id,),
     ).fetchone()
     if order is None:
         raise HTTPException(status_code=404, detail="Pesanan tidak ditemukan.")
     result = dict(order)
+    result["payment_is_demo"] = bool(result["payment_is_demo"])
     result["items"] = [
         dict(row) for row in conn.execute(
             "SELECT product_id, product_name, unit_price, quantity, line_total FROM store_order_items WHERE order_id = ?",
+            (order_id,),
+        ).fetchall()
+    ]
+    result["events"] = [
+        dict(row) for row in conn.execute(
+            """SELECT status, note, created_at FROM store_order_events
+               WHERE order_id = ? ORDER BY created_at ASC, id ASC""",
             (order_id,),
         ).fetchall()
     ]
@@ -439,6 +679,17 @@ app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="store-sta
 app.mount("/media/products", StaticFiles(directory=PRODUCT_MEDIA_DIR), name="product-media")
 
 
+@app.middleware("http")
+async def store_response_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @app.get("/")
 def home():
     return FileResponse(BASE_DIR / "static" / "index.html")
@@ -446,21 +697,137 @@ def home():
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "service": "srs-store"}
+    return {"status": "ok", "service": "srs-store", "demo_payments": demo_payments_enabled()}
+
+
+def demo_payments_enabled() -> bool:
+    return os.getenv("STORE_DEMO_PAYMENTS", "false").lower() == "true"
+
+
+@app.get("/api/payment-methods")
+def payment_methods() -> list[dict[str, str | bool]]:
+    demo = demo_payments_enabled()
+    return [{"id": method, "enabled": method == "cod" or demo}
+            for method in ("qris", "card", "retail", "cod")]
+
+
+def send_verification_email(email: str, code: str) -> None:
+    host = os.getenv("SMTP_HOST", "").strip()
+    sender = os.getenv("SMTP_FROM", "").strip()
+    mode = os.getenv("SMTP_TLS_MODE", "").strip().lower() or "starttls"
+    username = os.getenv("SMTP_USERNAME", "").strip()
+    password = os.getenv("SMTP_PASSWORD", "")
+    try:
+        port = int(os.getenv("SMTP_PORT", "").strip() or (465 if mode == "implicit" else 587))
+        if not host or not sender or mode not in {"starttls", "implicit"}:
+            raise ValueError
+        if not 1 <= port <= 65535 or bool(username) != bool(password):
+            raise ValueError
+        from_address = Address(addr_spec=sender)
+        if not from_address.username or not from_address.domain:
+            raise ValueError
+    except (ValueError, MessageError):
+        log_store_event("smtp_configuration_invalid")
+        raise HTTPException(status_code=503, detail="Pengiriman kode email belum dikonfigurasi dengan benar. Hubungi pengelola toko.") from None
+
+    try:
+        to_address = Address(addr_spec=email)
+    except (ValueError, MessageError):
+        raise HTTPException(status_code=422, detail="Format alamat email tidak valid.") from None
+
+    message = EmailMessage()
+    message["Subject"] = "Kode verifikasi SRS STORE"
+    message["From"], message["To"] = from_address, to_address
+    message.set_content(f"Kode verifikasi Anda: {code}. Berlaku 10 menit. Jangan bagikan kode ini.")
+    stage = "connect"
+    try:
+        context = ssl.create_default_context()
+        if mode == "implicit":
+            smtp = smtplib.SMTP_SSL(host, port, timeout=15, context=context)
+        else:
+            smtp = smtplib.SMTP(host, port, timeout=15)
+        try:
+            if mode == "starttls":
+                stage = "starttls"
+                smtp.starttls(context=context)
+            if username:
+                stage = "auth"
+                smtp.login(username, password)
+            stage = "send"
+            smtp.send_message(message)
+        finally:
+            # A failed QUIT must not invalidate a message already accepted after DATA.
+            with suppress(OSError, smtplib.SMTPException):
+                smtp.quit()
+            with suppress(OSError):
+                smtp.close()
+    except (OSError, smtplib.SMTPException, ValueError):
+        # Provider responses can contain addresses, credentials, or message content.
+        log_store_event("smtp_delivery_failed", stage=stage)
+        raise HTTPException(status_code=503, detail="Kode belum dapat dikirim. Coba lagi nanti.") from None
+
+
+def verification_code_digest(email: str, code: str) -> str:
+    return hmac.digest(JWT_SECRET.encode(), f"store-signup-otp\0{email}\0{code}".encode(), "sha256").hex()
+
+
+@app.exception_handler(RequestValidationError)
+async def redact_signup_validation(request: Request, exc: RequestValidationError):
+    if request.method == "POST" and request.scope.get("endpoint") is register:
+        # FastAPI's default validation response can echo the submitted OTP or password.
+        errors = [{key: error[key] for key in ("loc", "msg", "type")} for error in exc.errors()]
+        return JSONResponse(status_code=422, content={"detail": errors})
+    return await request_validation_exception_handler(request, exc)
+
+
+@app.post("/api/auth/email-code")
+def request_email_code(data: EmailCodeInput):
+    try:
+        email = RegisterInput.clean_email(data.email)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    with get_db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        now = datetime.now(timezone.utc)
+        existing = conn.execute("SELECT sent_at FROM store_email_codes WHERE email = ?", (email,)).fetchone()
+        if existing and datetime.fromisoformat(existing["sent_at"]) > now - timedelta(seconds=60):
+            raise HTTPException(status_code=429, detail="Tunggu 60 detik sebelum meminta kode lagi.")
+        if conn.execute("SELECT id FROM store_users WHERE email = ?", (email,)).fetchone():
+            raise HTTPException(status_code=409, detail="Email sudah terdaftar. Silakan masuk.")
+        code = f"{secrets.randbelow(1000000):06d}"
+        send_verification_email(email, code)
+        sent_at = datetime.now(timezone.utc)
+        conn.execute(
+            "INSERT OR REPLACE INTO store_email_codes (email, code_hash, expires_at, sent_at, attempts) VALUES (?, ?, ?, ?, 0)",
+            (email, verification_code_digest(email, code), (sent_at + timedelta(minutes=10)).isoformat(), sent_at.isoformat()),
+        )
+    return {"message": "Kode verifikasi dikirim ke email Anda. Berlaku 10 menit."}
 
 
 @app.post("/api/auth/register", status_code=201)
 def register(data: RegisterInput, request: Request):
+    invalid_code = False
     try:
         with get_db() as conn:
-            cursor = conn.execute(
+            conn.execute("BEGIN IMMEDIATE")
+            code = conn.execute("SELECT * FROM store_email_codes WHERE email = ?", (data.email,)).fetchone()
+            if code is None or code["attempts"] >= 5 or code["expires_at"] <= utc_now():
+                raise HTTPException(status_code=422, detail="Minta kode email baru; kode belum tersedia atau sudah kedaluwarsa.")
+            if not secrets.compare_digest(code["code_hash"], verification_code_digest(data.email, data.email_code)):
+                conn.execute("UPDATE store_email_codes SET attempts = attempts + 1 WHERE email = ?", (data.email,))
+                invalid_code = True
+            else:
+                cursor = conn.execute(
                 """INSERT INTO store_users (full_name, username, email, password_hash, role, created_at)
                    VALUES (?, ?, ?, ?, 'customer', ?)""",
                 (data.full_name, data.username, data.email, PASSWORDS.hash(data.password), utc_now()),
-            )
-            user_id = cursor.lastrowid
+                )
+                user_id = cursor.lastrowid
+                conn.execute("DELETE FROM store_email_codes WHERE email = ?", (data.email,))
     except sqlite3.IntegrityError as exc:
         raise HTTPException(status_code=409, detail="Username atau email sudah terdaftar.") from exc
+    if invalid_code:
+        raise HTTPException(status_code=422, detail="Kode email salah. Maksimal 5 percobaan per kode.")
     log_store_event("register_success", username=data.username, ip=client_ip(request))
     return {"message": "Akun berhasil dibuat.", "user_id": user_id}
 
@@ -472,9 +839,58 @@ def login(data: LoginInput, request: Request):
             "SELECT id, full_name, username, email, password_hash, role, active FROM store_users WHERE username = ?",
             (data.username.strip(),),
         ).fetchone()
-    if user is None or not user["active"] or not PASSWORDS.verify(data.password, user["password_hash"]):
+    if user is None:
         log_store_event("login_failed", username=data.username.strip(), ip=client_ip(request))
         raise HTTPException(status_code=401, detail="Username atau password salah.")
+    with get_db() as conn:
+        account = conn.execute(
+            "SELECT failed_login_attempts, locked_until FROM store_users WHERE id = ?", (user["id"],)
+        ).fetchone()
+        locked_until = account["locked_until"] if account else None
+        if locked_until:
+            locked = datetime.fromisoformat(locked_until)
+            if locked.tzinfo is None:
+                locked = locked.replace(tzinfo=timezone.utc)
+            if locked > datetime.now(timezone.utc):
+                log_store_event("login_locked", username=user["username"], ip=client_ip(request))
+                raise HTTPException(
+                    status_code=423,
+                    detail="Akun dikunci selama 15 menit karena terlalu banyak percobaan password.",
+                )
+            conn.execute(
+                "UPDATE store_users SET failed_login_attempts = 0, locked_until = NULL WHERE id = ?",
+                (user["id"],),
+            )
+    password_valid = user["active"] and PASSWORDS.verify(data.password, user["password_hash"])
+    if not password_valid:
+        with get_db() as conn:
+            attempts = int(conn.execute(
+                "SELECT failed_login_attempts FROM store_users WHERE id = ?", (user["id"],)
+            ).fetchone()[0]) + 1
+            lock_value = None
+            if attempts >= MAX_LOGIN_ATTEMPTS:
+                lock_value = (datetime.now(timezone.utc) + timedelta(minutes=LOGIN_LOCK_MINUTES)).isoformat()
+            conn.execute(
+                "UPDATE store_users SET failed_login_attempts = ?, locked_until = ? WHERE id = ?",
+                (attempts, lock_value, user["id"]),
+            )
+        log_store_event(
+            "login_failed",
+            username=data.username.strip(),
+            ip=client_ip(request),
+            attempts=attempts,
+        )
+        if attempts >= MAX_LOGIN_ATTEMPTS:
+            raise HTTPException(
+                status_code=423,
+                detail="Akun dikunci 15 menit setelah 5 percobaan password gagal.",
+            )
+        raise HTTPException(status_code=401, detail="Username atau password salah.")
+    with get_db() as conn:
+        conn.execute(
+            "UPDATE store_users SET failed_login_attempts = 0, locked_until = NULL WHERE id = ?",
+            (user["id"],),
+        )
     user_data = {key: user[key] for key in ("id", "full_name", "username", "email", "role")}
     session = make_session(user_data)
     log_store_event(
@@ -508,15 +924,75 @@ def me(user: dict[str, Any] = Depends(get_current_user)):
     return {key: user[key] for key in ("id", "full_name", "username", "email", "role")}
 
 
-@app.post("/api/auth/logout")
-def logout(request: Request, user: dict[str, Any] = Depends(get_current_user)):
-    claims = decode_token(bearer_token(request), "access")
+MAX_AVATAR_BYTES = 3 * 1024 * 1024
+
+
+def normalize_avatar(raw: bytes) -> bytes:
+    try:
+        with Image.open(io.BytesIO(raw), formats=("JPEG", "PNG", "WEBP")) as source:
+            if source.width * source.height > 16_000_000:
+                raise HTTPException(413, "Resolusi foto profil terlalu besar.")
+            photo = ImageOps.fit(ImageOps.exif_transpose(source).convert("RGB"), (256, 256))
+            output = io.BytesIO()
+            photo.save(output, format="WEBP", quality=85)
+            return output.getvalue()
+    except Image.DecompressionBombError as exc:
+        raise HTTPException(413, "Resolusi foto profil terlalu besar.") from exc
+    except (UnidentifiedImageError, OSError, ValueError, SyntaxError) as exc:
+        raise HTTPException(415, "Pilih foto JPG, PNG, atau WebP yang valid.") from exc
+
+
+@app.get("/api/auth/me/avatar")
+def get_avatar(user: dict[str, Any] = Depends(get_current_user)):
+    with get_db() as conn:
+        row = conn.execute("SELECT image FROM store_user_avatars WHERE user_id = ?", (user["id"],)).fetchone()
+    if row is None:
+        raise HTTPException(404, "Belum ada foto profil.")
+    return Response(row["image"], media_type="image/webp")
+
+
+@app.put("/api/auth/me/avatar")
+async def put_avatar(request: Request, user: dict[str, Any] = Depends(get_current_user)):
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw) + len(chunk) > MAX_AVATAR_BYTES:
+            raise HTTPException(413, "Foto profil maksimal 3 MB.")
+        raw.extend(chunk)
+    await run_in_threadpool(save_avatar, user["id"], bytes(raw))
+    return {"message": "Foto profil disimpan."}
+
+
+def save_avatar(user_id: int, raw: bytes) -> None:
+    image = normalize_avatar(raw)
     with get_db() as conn:
         conn.execute(
-            "UPDATE store_sessions SET revoked_at = ? WHERE session_id = ? AND user_id = ?",
-            (utc_now(), claims["sid"], user["id"]),
+            """INSERT INTO store_user_avatars (user_id, image) VALUES (?, ?)
+               ON CONFLICT(user_id) DO UPDATE SET image = excluded.image""",
+            (user_id, image),
         )
-    log_store_event("logout", username=user["username"], ip=client_ip(request))
+
+
+@app.delete("/api/auth/me/avatar")
+def delete_avatar(user: dict[str, Any] = Depends(get_current_user)):
+    with get_db() as conn:
+        conn.execute("DELETE FROM store_user_avatars WHERE user_id = ?", (user["id"],))
+    return {"message": "Foto profil dihapus."}
+
+
+@app.post("/api/auth/logout")
+def logout(request: Request):
+    # Logout alone accepts the refresh token so an expired access token cannot
+    # leave a still-valid session behind.
+    claims = decode_token(bearer_token(request), "access", "refresh")
+    with get_db() as conn:
+        revoked = conn.execute(
+            """UPDATE store_sessions SET revoked_at = ?
+               WHERE session_id = ? AND user_id = ? AND revoked_at IS NULL""",
+            (utc_now(), claims["sid"], claims["sub"]),
+        ).rowcount
+        user = conn.execute("SELECT username FROM store_users WHERE id = ?", (claims["sub"],)).fetchone() if revoked else None
+    if user:
+        log_store_event("logout", username=user["username"], ip=client_ip(request))
     return {"message": "Anda sudah keluar."}
 
 
@@ -524,6 +1000,7 @@ def logout(request: Request, user: dict[str, Any] = Depends(get_current_user)):
 def list_products(
     search: str = Query("", max_length=100),
     category: str = Query("", max_length=60),
+    limit: int | None = Query(None, ge=1, le=100),
 ):
     query = PRODUCT_SELECT + " WHERE p.active = 1"
     params: list[Any] = []
@@ -535,6 +1012,9 @@ def list_products(
         query += " AND p.category = ?"
         params.append(category.strip())
     query += " GROUP BY p.id ORDER BY p.created_at DESC, p.id DESC"
+    if limit is not None:
+        query += " LIMIT ?"
+        params.append(limit)
     with get_db() as conn:
         rows = conn.execute(query, params).fetchall()
     return {"items": [product_public(row) for row in rows]}
@@ -576,7 +1056,9 @@ def add_review(
     with get_db() as conn:
         purchased = conn.execute(
             """SELECT 1 FROM store_orders o JOIN store_order_items i ON i.order_id = o.id
-               WHERE o.user_id = ? AND i.product_id = ? AND o.status = 'approved' LIMIT 1""",
+               WHERE o.user_id = ? AND i.product_id = ? AND o.payment_status = 'paid'
+                 AND o.status IN ('approved', 'delivered')
+               LIMIT 1""",
             (user["id"], product_id),
         ).fetchone()
         if not purchased:
@@ -637,6 +1119,10 @@ def remove_cart_item(product_id: int, user: dict[str, Any] = Depends(require_cus
 
 @app.post("/api/checkout", status_code=201)
 def checkout(data: CheckoutInput, user: dict[str, Any] = Depends(require_customer)):
+    is_demo = data.payment_method != "cod"
+    if is_demo and not demo_payments_enabled():
+        raise HTTPException(status_code=422, detail="Metode pembayaran ini belum tersedia. Pilih COD.")
+    status = "awaiting_payment" if is_demo else "approved"
     with get_db() as conn:
         conn.execute("BEGIN IMMEDIATE")
         items = conn.execute(
@@ -655,10 +1141,11 @@ def checkout(data: CheckoutInput, user: dict[str, Any] = Depends(require_custome
         order_number = f"SRS-{datetime.now(timezone.utc):%y%m%d}-{secrets.token_hex(3).upper()}"
         cursor = conn.execute(
             """INSERT INTO store_orders
-               (order_number, user_id, recipient_name, phone, address, notes, subtotal, status, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, 'awaiting_proof', ?, ?)""",
+               (order_number, user_id, recipient_name, phone, address, notes, subtotal,
+                payment_method, payment_is_demo, payment_status, status, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)""",
             (order_number, user["id"], data.recipient_name.strip(), data.phone, data.address.strip(),
-             data.notes.strip(), subtotal, now, now),
+             data.notes.strip(), subtotal, data.payment_method, is_demo, status, now, now),
         )
         order_id = cursor.lastrowid
         for item in items:
@@ -674,6 +1161,13 @@ def checkout(data: CheckoutInput, user: dict[str, Any] = Depends(require_custome
                    VALUES (?, ?, ?, ?, ?, ?)""",
                 (order_id, item["id"], item["name"], item["price"], item["quantity"], item["price"] * item["quantity"]),
             )
+        conn.execute(
+            "INSERT INTO store_order_events (order_id, status, note, created_by, created_at) VALUES (?, ?, ?, ?, ?)",
+            (order_id, status,
+             "Pesanan demo dibuat; tidak ada pembayaran uang nyata."
+             if is_demo else "Pesanan COD dibuat; pembayaran dilakukan saat barang diterima.",
+             user["id"], now),
+        )
         conn.execute("DELETE FROM store_cart WHERE user_id = ?", (user["id"],))
         result = order_summary(conn, order_id)
     return result
@@ -722,12 +1216,13 @@ async def upload_payment_proof(
         raise HTTPException(status_code=500, detail="Bukti pembayaran gagal disimpan.") from exc
     try:
         with get_db() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             order = conn.execute(
-                "SELECT status FROM store_orders WHERE id = ? AND user_id = ?", (order_id, user["id"])
+                "SELECT payment_method, status FROM store_orders WHERE id = ? AND user_id = ?", (order_id, user["id"])
             ).fetchone()
             if order is None:
                 raise HTTPException(status_code=404, detail="Pesanan tidak ditemukan.")
-            if order["status"] not in ("awaiting_proof", "rejected"):
+            if order["payment_method"] != "bank_transfer" or order["status"] not in ("awaiting_proof", "rejected"):
                 raise HTTPException(status_code=409, detail="Pesanan ini tidak menerima unggahan bukti baru.")
             cursor = conn.execute(
                 """INSERT INTO store_payment_proofs (order_id, file_name, uploaded_at)
@@ -769,6 +1264,238 @@ def get_payment_proof(
         raise HTTPException(status_code=404, detail="Berkas bukti pembayaran tidak tersedia.")
     media_type = "application/pdf" if path.suffix == ".pdf" else f"image/{'jpeg' if path.suffix == '.jpg' else path.suffix[1:]}"
     return FileResponse(path, media_type=media_type, filename=path.name)
+
+
+@app.post("/api/orders/{order_id}/pay", summary="Simulate payment (demo only)")
+def confirm_demo_payment(
+    order_id: int,
+    data: DemoPaymentConfirmInput,
+    request: Request,
+    user: dict[str, Any] = Depends(require_customer),
+):
+    """Simulate a payment on a demo order; this is not a provider confirmation."""
+    if not demo_payments_enabled():
+        raise HTTPException(status_code=403, detail="Pembayaran demo dinonaktifkan.")
+    with get_db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        order = conn.execute(
+            "SELECT payment_method, payment_is_demo, payment_status, status FROM store_orders WHERE id = ? AND user_id = ?",
+            (order_id, user["id"]),
+        ).fetchone()
+        if order is None:
+            raise HTTPException(status_code=404, detail="Pesanan tidak ditemukan.")
+        if not order["payment_is_demo"] or order["payment_method"] in ("cod", "bank_transfer"):
+            raise HTTPException(status_code=409, detail="Hanya pesanan demo yang dapat memakai simulasi pembayaran.")
+        if order["payment_status"] == "paid":
+            return order_summary(conn, order_id)
+        if order["status"] != "awaiting_payment" or order["payment_status"] != "pending":
+            raise HTTPException(status_code=409, detail="Pesanan tidak dapat menerima pembayaran ini.")
+        now = utc_now()
+        conn.execute(
+            """UPDATE store_orders SET payment_status = 'paid', status = 'approved',
+               updated_at = ? WHERE id = ?""",
+            (now, order_id),
+        )
+        conn.execute(
+            "INSERT INTO store_order_events (order_id, status, note, created_by, created_at) VALUES (?, ?, ?, ?, ?)",
+            (order_id, "paid", "Pembayaran dikonfirmasi otomatis oleh sistem demo.", user["id"], now),
+        )
+        result = order_summary(conn, order_id)
+    log_store_event("demo_payment_completed", username=user["username"], ip=client_ip(request), order_id=order_id)
+    return result
+
+
+@app.patch("/api/orders/{order_id}/tracking")
+def update_tracking(
+    order_id: int,
+    data: TrackingUpdate,
+    request: Request,
+    user: dict[str, Any] = Depends(require_role("seller", "courier", "admin")),
+):
+    with get_db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        order = conn.execute(
+            "SELECT seller_id, courier_id, status FROM store_orders WHERE id = ?", (order_id,)
+        ).fetchone()
+        if order is None:
+            raise HTTPException(status_code=404, detail="Pesanan tidak ditemukan.")
+        transitions = {"approved": "packed", "paid": "packed", "packed": "shipped", "shipped": "delivered"}
+        if transitions.get(order["status"]) != data.status:
+            raise HTTPException(status_code=409, detail="Perubahan status tidak sesuai urutan pengiriman.")
+        if user["role"] == "seller":
+            if order["seller_id"] != user["id"]:
+                raise HTTPException(status_code=403, detail="Pesanan tidak ditugaskan kepada penjual ini.")
+            if data.status != "packed" or order["status"] not in ("approved", "paid"):
+                raise HTTPException(status_code=409, detail="Penjual hanya dapat mengemas pesanan yang disetujui.")
+        if user["role"] == "courier":
+            if order["courier_id"] != user["id"]:
+                raise HTTPException(status_code=403, detail="Pesanan tidak ditugaskan kepada kurir ini.")
+            valid_transition = (
+                (data.status == "shipped" and order["status"] == "packed")
+                or (data.status == "delivered" and order["status"] == "shipped")
+            )
+            if not valid_transition:
+                raise HTTPException(status_code=409, detail="Perubahan status tidak sesuai urutan pengiriman.")
+        if data.status == "shipped" and not data.tracking_number.strip():
+            raise HTTPException(status_code=422, detail="Nomor resi wajib diisi saat pesanan dikirim.")
+        now = utc_now()
+        conn.execute(
+            """UPDATE store_orders
+               SET status = ?,
+                   tracking_number = CASE WHEN ? = '' THEN tracking_number ELSE ? END,
+                   payment_status = CASE WHEN ? = 'delivered' AND payment_method = 'cod' THEN 'paid' ELSE payment_status END,
+                   updated_at = ?
+               WHERE id = ?""",
+            (data.status, data.tracking_number.strip(), data.tracking_number.strip(), data.status, now, order_id),
+        )
+        conn.execute(
+            "INSERT INTO store_order_events (order_id, status, note, created_by, created_at) VALUES (?, ?, ?, ?, ?)",
+            (order_id, data.status, f"Nomor resi: {data.tracking_number.strip()}" if data.tracking_number.strip() else "Status pengiriman diperbarui.", user["id"], now),
+        )
+    log_store_event("order_status_updated", username=user["username"], ip=client_ip(request), order_id=order_id, status=data.status)
+    with get_db() as conn:
+        return order_summary(conn, order_id)
+
+
+@app.patch("/api/admin/orders/{order_id}/courier")
+def assign_courier(
+    order_id: int,
+    data: CourierAssignment,
+    request: Request,
+    admin: dict[str, Any] = Depends(require_admin),
+):
+    with get_db() as conn:
+        order = conn.execute("SELECT id FROM store_orders WHERE id = ?", (order_id,)).fetchone()
+        courier = conn.execute(
+            "SELECT id, active FROM store_users WHERE id = ? AND role = 'courier'",
+            (data.courier_id,),
+        ).fetchone()
+        if order is None:
+            raise HTTPException(status_code=404, detail="Pesanan tidak ditemukan.")
+        if courier is None or not courier["active"]:
+            raise HTTPException(status_code=404, detail="Kurir tidak ditemukan atau tidak aktif.")
+        now = utc_now()
+        conn.execute(
+            "UPDATE store_orders SET courier_id = ?, updated_at = ? WHERE id = ?",
+            (data.courier_id, now, order_id),
+        )
+        conn.execute(
+            "INSERT INTO store_order_events (order_id, status, note, created_by, created_at) VALUES (?, ?, ?, ?, ?)",
+            (order_id, "courier_assigned", "Kurir ditugaskan.", admin["id"], now),
+        )
+    log_store_event("courier_assigned", username=admin["username"], ip=client_ip(request), order_id=order_id, courier_id=data.courier_id)
+    with get_db() as conn:
+        return order_summary(conn, order_id)
+
+
+@app.patch("/api/admin/orders/{order_id}/seller")
+def assign_seller(
+    order_id: int,
+    data: SellerAssignment,
+    request: Request,
+    admin: dict[str, Any] = Depends(require_admin),
+):
+    with get_db() as conn:
+        order = conn.execute("SELECT id FROM store_orders WHERE id = ?", (order_id,)).fetchone()
+        seller = conn.execute(
+            "SELECT id, active FROM store_users WHERE id = ? AND role = 'seller'",
+            (data.seller_id,),
+        ).fetchone()
+        if order is None:
+            raise HTTPException(status_code=404, detail="Pesanan tidak ditemukan.")
+        if seller is None or not seller["active"]:
+            raise HTTPException(status_code=404, detail="Penjual tidak ditemukan atau tidak aktif.")
+        now = utc_now()
+        conn.execute(
+            "UPDATE store_orders SET seller_id = ?, updated_at = ? WHERE id = ?",
+            (data.seller_id, now, order_id),
+        )
+        conn.execute(
+            "INSERT INTO store_order_events (order_id, status, note, created_by, created_at) VALUES (?, ?, ?, ?, ?)",
+            (order_id, "seller_assigned", "Penjual ditugaskan.", admin["id"], now),
+        )
+    log_store_event("seller_assigned", username=admin["username"], ip=client_ip(request), order_id=order_id, seller_id=data.seller_id)
+    with get_db() as conn:
+        return order_summary(conn, order_id)
+
+
+@app.get("/api/orders/{order_id}/messages")
+def get_order_messages(
+    order_id: int,
+    user: dict[str, Any] = Depends(get_current_user),
+):
+    with get_db() as conn:
+        order = conn.execute("SELECT user_id, seller_id, courier_id FROM store_orders WHERE id = ?", (order_id,)).fetchone()
+        if order is None:
+            raise HTTPException(status_code=404, detail="Pesanan tidak ditemukan.")
+        if user["id"] not in (order["user_id"], order["seller_id"], order["courier_id"]):
+            raise HTTPException(status_code=403, detail="Pesanan ini tidak dapat diakses oleh akun ini.")
+        rows = conn.execute(
+            """SELECT m.id, m.sender_id, m.recipient_id, m.message, m.created_at,
+                      s.full_name AS sender_name
+               FROM store_messages m JOIN store_users s ON s.id = m.sender_id
+               WHERE m.order_id = ? ORDER BY m.created_at ASC, m.id ASC""",
+            (order_id,),
+        ).fetchall()
+    return {"items": [dict(row) for row in rows]}
+
+
+@app.post("/api/orders/{order_id}/messages", status_code=201)
+def send_order_message(
+    order_id: int,
+    data: ChatMessageInput,
+    user: dict[str, Any] = Depends(get_current_user),
+):
+    with get_db() as conn:
+        order = conn.execute(
+            "SELECT user_id, seller_id, courier_id FROM store_orders WHERE id = ?", (order_id,)
+        ).fetchone()
+        if order is None:
+            raise HTTPException(status_code=404, detail="Pesanan tidak ditemukan.")
+        participant_ids = {value for value in (order["user_id"], order["seller_id"], order["courier_id"]) if value}
+        if user["role"] != "admin" and user["id"] not in participant_ids:
+            raise HTTPException(status_code=403, detail="Pesanan ini tidak dapat diakses oleh akun ini.")
+        if user["id"] == order["user_id"]:
+            recipients = [value for value in (order["seller_id"], order["courier_id"]) if value]
+        else:
+            recipients = [order["user_id"]]
+        if not recipients:
+            raise HTTPException(
+                status_code=409,
+                detail="Penjual atau kurir belum ditugaskan ke pesanan ini.",
+            )
+        conn.executemany(
+            "INSERT INTO store_messages (order_id, sender_id, recipient_id, message, created_at) VALUES (?, ?, ?, ?, ?)",
+            [(order_id, user["id"], recipient, data.message.strip(), utc_now()) for recipient in recipients],
+        )
+    return {"message": "Pesan dikirim."}
+
+
+@app.get("/api/work/orders")
+def work_orders(user: dict[str, Any] = Depends(require_role("seller", "courier", "admin"))):
+    with get_db() as conn:
+        if user["role"] == "courier":
+            rows = conn.execute(
+                """SELECT id FROM store_orders
+                   WHERE courier_id = ? AND status NOT IN ('cancelled', 'rejected')
+                   ORDER BY created_at DESC""",
+                (user["id"],),
+            ).fetchall()
+        elif user["role"] == "seller":
+            rows = conn.execute(
+                """SELECT id FROM store_orders
+                   WHERE seller_id = ? AND (payment_status = 'paid' OR payment_method = 'cod')
+                     AND status NOT IN ('cancelled', 'rejected')
+                   ORDER BY created_at DESC""",
+                (user["id"],),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT id FROM store_orders ORDER BY created_at DESC"
+            ).fetchall()
+        return {
+            "items": [order_summary(conn, row["id"]) for row in rows]
+        }
 
 
 @app.get("/api/admin/products")
@@ -868,9 +1595,48 @@ def delete_product(product_id: int, request: Request, admin: dict[str, Any] = De
     return {"message": "Produk diarsipkan dari katalog."}
 
 
+@app.get("/api/admin/dashboard")
+def admin_dashboard(
+    days: Literal["7", "30", "90"] = "30",
+    admin: dict[str, Any] = Depends(require_admin),
+):
+    today = datetime.now(timezone.utc).date()
+    start = today - timedelta(days=int(days) - 1)
+    end = today + timedelta(days=1)
+    with get_db() as conn:
+        rows = conn.execute(
+            """SELECT substr(created_at, 1, 10) AS day, COUNT(*) AS orders,
+                      COUNT(CASE WHEN payment_status = 'paid' THEN 1 END) AS paid_orders,
+                      SUM(CASE WHEN payment_status = 'paid' THEN subtotal ELSE 0 END) AS revenue
+               FROM store_orders
+               WHERE payment_is_demo = 0 AND created_at >= ? AND created_at < ?
+               GROUP BY day""",
+            (start.isoformat(), end.isoformat()),
+        ).fetchall()
+        pending_reviews = conn.execute(
+            """SELECT COUNT(*) FROM store_orders
+               WHERE status = 'under_review' AND payment_method = 'bank_transfer' AND payment_is_demo = 0"""
+        ).fetchone()[0]
+    daily = {row["day"]: row for row in rows}
+    series = []
+    for offset in range(int(days)):
+        day = (start + timedelta(days=offset)).isoformat()
+        row = daily.get(day)
+        series.append({"date": day, "revenue": row["revenue"] if row else 0,
+                       "paid_orders": row["paid_orders"] if row else 0})
+    return {
+        "from": start.isoformat(), "to": today.isoformat(), "currency": "IDR", "time_zone": "UTC",
+        "totals": {key: sum(row[key] for row in rows) for key in ("revenue", "paid_orders", "orders")},
+        "series": series, "pending_reviews": pending_reviews,
+    }
+
+
 @app.get("/api/admin/orders")
 def admin_orders(
-    status: str = Query("", pattern=r"^(|awaiting_proof|under_review|approved|rejected)$"),
+    status: str = Query(
+        "",
+        pattern=r"^(|awaiting_payment|awaiting_proof|under_review|paid|approved|packed|shipped|delivered|rejected|cancelled)$",
+    ),
     admin: dict[str, Any] = Depends(require_admin),
 ):
     query = "SELECT id FROM store_orders"
@@ -899,12 +1665,14 @@ def review_order(
     admin: dict[str, Any] = Depends(require_admin),
 ):
     with get_db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         order = conn.execute(
-            "SELECT current_proof_id, status FROM store_orders WHERE id = ?", (order_id,)
+            "SELECT current_proof_id, payment_method, status FROM store_orders WHERE id = ?", (order_id,)
         ).fetchone()
         if order is None:
             raise HTTPException(status_code=404, detail="Pesanan tidak ditemukan.")
-        if order["status"] != "under_review" or order["current_proof_id"] is None:
+        if (order["payment_method"] != "bank_transfer" or order["status"] != "under_review"
+                or order["current_proof_id"] is None):
             raise HTTPException(status_code=409, detail="Pesanan belum memiliki bukti yang menunggu verifikasi.")
         decision = "approved" if data.decision == "approve" else "rejected"
         if decision == "rejected" and len(data.note.strip()) < 3:
@@ -914,9 +1682,17 @@ def review_order(
                WHERE id = ?""",
             (decision, admin["id"], data.note.strip() if decision == "rejected" else "", order["current_proof_id"]),
         )
+        now = utc_now()
         conn.execute(
-            "UPDATE store_orders SET status = ?, updated_at = ? WHERE id = ?",
-            (decision, utc_now(), order_id),
+            """UPDATE store_orders
+               SET status = ?, payment_status = CASE WHEN ? = 'approved' THEN 'paid' ELSE payment_status END,
+                   updated_at = ?
+               WHERE id = ?""",
+            (decision, decision, now, order_id),
+        )
+        conn.execute(
+            "INSERT INTO store_order_events (order_id, status, note, created_by, created_at) VALUES (?, ?, ?, ?, ?)",
+            (order_id, decision, data.note.strip() or "Bukti pembayaran disetujui.", admin["id"], now),
         )
     log_store_event(
         f"admin_payment_{decision}",
@@ -936,6 +1712,51 @@ def admin_users(admin: dict[str, Any] = Depends(require_admin)):
                FROM store_users ORDER BY role DESC, created_at DESC"""
         ).fetchall()
     return {"items": [dict(row) for row in rows]}
+
+
+@app.get("/api/admin/couriers")
+def admin_couriers(admin: dict[str, Any] = Depends(require_admin)):
+    with get_db() as conn:
+        rows = conn.execute(
+            """SELECT id, full_name, username, email, role, active, created_at
+               FROM store_users
+               WHERE role = 'courier'
+               ORDER BY active DESC, full_name""",
+        ).fetchall()
+    return {"items": [dict(row) for row in rows]}
+
+
+@app.patch("/api/admin/users/{user_id}/role")
+def set_user_role(
+    user_id: int,
+    data: AccountRole,
+    request: Request,
+    admin: dict[str, Any] = Depends(require_admin),
+):
+    with get_db() as conn:
+        target = conn.execute(
+            "SELECT id, role, active FROM store_users WHERE id = ?", (user_id,)
+        ).fetchone()
+        if target is None:
+            raise HTTPException(status_code=404, detail="Akun tidak ditemukan.")
+        if user_id == admin["id"] and data.role != "admin":
+            raise HTTPException(status_code=400, detail="Admin tidak dapat mengubah role akun sendiri.")
+        if target["role"] == "admin" and data.role != "admin":
+            remaining = conn.execute(
+                "SELECT COUNT(*) FROM store_users WHERE role = 'admin' AND active = 1 AND id != ?",
+                (user_id,),
+            ).fetchone()[0]
+            if remaining == 0:
+                raise HTTPException(status_code=400, detail="Tidak dapat mengubah satu-satunya admin.")
+        conn.execute("UPDATE store_users SET role = ? WHERE id = ?", (data.role, user_id))
+    log_store_event(
+        "admin_user_role_changed",
+        username=admin["username"],
+        ip=client_ip(request),
+        target_user_id=user_id,
+        role=data.role,
+    )
+    return {"message": "Role akun diperbarui."}
 
 
 @app.patch("/api/admin/users/{user_id}")
@@ -981,14 +1802,19 @@ def report_rows(from_date: date, to_date: date) -> list[dict[str, Any]]:
     with get_db() as conn:
         rows = conn.execute(
             """SELECT o.order_number, o.created_at, u.username, o.recipient_name, o.phone,
-                      o.subtotal, o.status, GROUP_CONCAT(i.product_name || ' × ' || i.quantity, '; ') AS items
+                      o.subtotal, o.status, o.payment_is_demo,
+                      GROUP_CONCAT(i.product_name || ' × ' || i.quantity, '; ') AS items
                FROM store_orders o JOIN store_users u ON u.id = o.user_id
                LEFT JOIN store_order_items i ON i.order_id = o.id
                WHERE o.created_at >= ? AND o.created_at < ?
                GROUP BY o.id ORDER BY o.created_at DESC""",
             (start, end),
         ).fetchall()
-    return [dict(row) for row in rows]
+    result = [dict(row) for row in rows]
+    for row in result:
+        if row["payment_is_demo"]:
+            row["status"] = f'DEMO: {row["status"]}'
+    return result
 
 
 @app.get("/api/admin/reports")
@@ -1038,7 +1864,7 @@ def export_report(
             Paragraph((row["items"] or "").replace("&", "&amp;").replace("<", "&lt;"), styles["BodyText"]),
             f'{row["subtotal"]:,}'.replace(",", "."), row["status"],
         ])
-    table = Table(table_data, repeatRows=1, colWidths=[95, 90, 75, 90, 220, 75, 80])
+    table = Table(table_data, repeatRows=1, colWidths=[95, 90, 75, 90, 195, 75, 105])
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1d3328")),
         ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),

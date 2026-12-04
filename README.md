@@ -1,9 +1,9 @@
-# SRS-STORE-SIEM: SRS STORE + SIEM Lab
+# UMBRELLA STORE + SIEM Lab
 
 Project ini menjalankan dua aplikasi terpisah dalam satu Docker Compose:
 
-- **SRS STORE e-commerce** — katalog, akun pembeli/penjual/kurir/admin, ulasan, checkout, pelacakan pesanan, dan laporan transaksi.
-- **SRS SIEM** — dashboard Wazuh untuk pemantauan log Nginx dan MySQL melalui Fluent Bit.
+- **UMBRELLA STORE e-commerce** — katalog, akun pembeli/penjual/kurir/admin, ulasan, checkout, pelacakan pesanan, dan laporan transaksi.
+- **SRS SIEM** — dashboard Wazuh untuk pemantauan log Nginx, MySQL, dan event autentikasi toko melalui Fluent Bit.
 
 Kedua aplikasi menggunakan database dan port yang terpisah. Respons firewall SIEM hanya mengubah iptables pada network namespace Nginx di lab ini, tidak menyentuh firewall Windows/host.
 
@@ -54,13 +54,51 @@ Isi `SMTP_USERNAME` dan `SMTP_PASSWORD` di `.env` dengan kredensial SMTP penyedi
 
 Jika permintaan kode gagal dengan HTTP 503, periksa `store-security.log` pada volume toko: `smtp_configuration_invalid` berarti konfigurasi tidak lengkap atau tidak valid, dan `smtp_delivery_failed` mencatat tahap kegagalan (`connect`, `starttls`, `auth`, atau `send`) tanpa isi email atau kredensial. Periksa akses jaringan ke host/port SMTP dari container serta izin akun untuk mengirim dari `SMTP_FROM`. Jika permintaan berhasil tetapi email tidak terlihat, periksa folder spam dan status pengiriman pada penyedia; penerimaan oleh server SMTP tidak menjamin email masuk inbox.
 
-Kode enam digit berlaku 10 menit, maksimal lima tebakan per kode, dan pengiriman ulang dibatasi 60 detik. Kode disimpan sebagai HMAC dengan secret aplikasi, tidak dikembalikan melalui API, dan dikonsumsi setelah pendaftaran berhasil. Minta kode baru jika kode diterbitkan sebelum pembaruan ini. Akun lama tetap dapat masuk tanpa SMTP. Jalankan `uv run --no-project --python 3.13 --with-requirements requirements-test.txt python -m unittest store.test_otp -v` untuk menguji alur tanpa mengirim email nyata.
+Kode enam digit berlaku 10 menit, maksimal lima tebakan per kode, dan pengiriman ulang dibatasi 60 detik. Kode disimpan sebagai HMAC dengan secret aplikasi, tidak dikembalikan melalui API, dan dikonsumsi setelah pendaftaran berhasil. Akun lama tetap dapat masuk tanpa SMTP. Jalankan `uv run --no-project --python 3.13 --with-requirements requirements-test.txt python -m unittest store.test_otp -v` untuk menguji alur tanpa mengirim email nyata.
+
+**Kalau kode tidak pernah masuk**, urutannya begini:
+
+1. Buka `http://127.0.0.1:8001/api/auth/providers`. `"smtp": false` berarti aplikasi memang belum punya konfigurasi pengirim; ini penyebab paling umum. Di UI, tombol **Kirim kode** otomatis nonaktif dan alasannya ditampilkan, bukan gagal diam-diam.
+2. Kalau `"smtp": true`, lihat `store-security.log`: event `smtp_delivery_failed` menyebut tahap (`connect`, `starttls`, `auth`, atau `send`). `auth` berarti username/password salah atau penyedia memblokir login aplikasi biasa (Gmail perlu App Password 16 karakter dan verifikasi 2 langkah aktif). `connect` berarti host/port tidak dapat dihubungi dari container.
+3. Pastikan `SMTP_FROM` sama dengan alamat akun yang dipakai. Gmail menolak pengirim yang tidak cocok dengan akun autentikasi.
+4. Periksa folder Spam/Promosi. Penerimaan oleh server SMTP provider hanya berarti antrean, bukan inbox.
+
+Mengubah `.env` tidak berpengaruh sebelum container dibuat ulang: `docker compose up -d --build --force-recreate storefront`. Pengiriman kini tidak lagi menahan lock tulis database; jika pengiriman gagal, kode lama dikembalikan dan pengguna dapat langsung mencoba lagi tanpa menunggu 60 detik.
+
+### Masuk dengan Google
+
+Login Google bersifat opsional dan hanya aktif bila kredensial diisi. Buat **OAuth client ID** berjenis *Web application* di Google Cloud Console, lalu tambahkan redirect URI yang persis sama dengan `STORE_PUBLIC_ORIGIN` + `/api/auth/google/callback`, misalnya `http://localhost:8001/api/auth/google/callback`. Isi `.env`:
+
+```text
+GOOGLE_CLIENT_ID=...apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=...
+STORE_PUBLIC_ORIGIN=http://localhost:8001
+```
+
+`STORE_PUBLIC_ORIGIN` wajib `https` bila bukan loopback, karena cookie OAuth bersifat `Secure`. Alurnya memakai Authorization Code + PKCE, memverifikasi `state`, `nonce`, tanda tangan `id_token`, issuer, audience, dan `email_verified`. Akun Google baru dibuat sebagai **customer**; email yang sudah terdaftar di toko **tidak** dihubungkan otomatis (mencegah pengambilalihan akun lewat email yang kebetulan sama). Handoff sesi memakai cookie HttpOnly sekali pakai berumur 60 detik, sehingga token tidak pernah muncul di URL atau log. Event `google_login_failed` dan `register_success` (dengan `provider: google`) tercatat untuk SIEM.
+
+### Event toko di SIEM
+
+Store menulis JSON satu baris per event ke `/store-data/store-security.log`. Volume yang sama dipasang **read-only** ke `wazuh.manager` di `/store-security`, lalu dibaca Wazuh dengan `log_format json` (lihat `config/wazuh_manager/ossec.conf`). Tidak ada jalur tulis balik, dan token, password, kode OTP, serta isi email tidak pernah masuk log.
+
+| Rule | Level | Event / kondisi |
+|---|---|---|
+| 100300 | 3 | `login_failed` |
+| 100301 | 10 | 6× `login_failed` dari IP yang sama dalam 5 menit |
+| 100302 | 7 | `login_locked` (akun terkunci sementara) |
+| 100303 | 10 | `admin_access_denied`, `role_access_denied` |
+| 100304 | 8 | `google_login_failed` |
+| 100305 | 5 | `smtp_configuration_invalid`, `smtp_delivery_failed` |
+| 100306 | 3 | `register_success` |
+| 100307/100308 | 6 | perubahan peran / status akun oleh admin |
+
+Aturan toko berada di `config/wazuh_manager/umbrella_store_rules.xml` dan dipasang terpisah dari `local_rules.xml`. Wazuh memakai regex sederhana untuk `<field>`: alternasi `(a|b)` tidak didukung, jadi pola ditulis `^a$|^b$`. Aturan toko **tidak** dimasukkan ke grup `lab_auto_block`. Memblokir IP karena salah password akan membuat satu orang melumpuhkan jaringan bersama, jadi event toko hanya memicu alert. Eskalasi otomatis tetap hanya untuk rule Nginx 403 (`100101`). `store/test_siem.py` menjaga kontrak ini: log harus JSON dengan `event`/`timestamp`, pola rule harus ter-anchor, dan tidak ada rule toko yang menyentuh `lab_auto_block`.
 
 ## Pengujian
 
 ```powershell
 python -m pip install -r requirements-test.txt
-python -m unittest store.test_store store.test_otp -v
+python -m unittest firewall.test_firewall_api store.test_store store.test_otp store.test_social store.test_siem -v
 node --test store/test_buyer_ui.mjs store/test_admin_ui.mjs
 ```
 
@@ -79,18 +117,18 @@ Buka `/api/health` untuk memeriksa API. Di overview, sumber yang belum siap dita
 docker compose --profile tools run --rm lab-client http://nginx/restricted
 ```
 
-Request tersebut menghasilkan HTTP 403, masuk ke log Nginx, diteruskan Fluent Bit ke Wazuh, lalu muncul sebagai alert dengan rule lokal. Akses web dari browser host menggunakan alamat gateway lab dan memang dikecualikan dari aturan blok.
+Request tersebut menghasilkan HTTP 403, masuk ke file bersama `lab-access.log`, diteruskan Fluent Bit dalam format RFC3164 agar Wazuh dapat mengenali IP sumber, lalu muncul sebagai alert dengan rule lokal. Akses web dari browser host menggunakan alamat gateway lab dan memang dikecualikan dari aturan blok.
 
 ## Respons firewall terisolasi
 
-Respons otomatis **mati secara default** (`AUTO_BLOCK_ENABLED=false`). Uji alur log dan rule terlebih dahulu. Untuk mengaktifkannya, ubah nilai di `.env` menjadi `true`, lalu jalankan:
+Respons otomatis **mati secara default** (`AUTO_BLOCK_ENABLED=false`). Uji alur log dan rule terlebih dahulu. Jika diaktifkan, auto-block hanya memproses alert Wazuh berlevel minimal dengan grup `lab_auto_block`, membatasi target ke `LAB_BLOCK_CIDRS`, dan melepas blokir otomatis setelah 60 menit. Pemblokiran manual oleh admin tidak memiliki batas waktu dan harus dibersihkan secara manual. Untuk mengaktifkan auto-block, ubah nilai di `.env` menjadi `true`, lalu jalankan:
 
 ```powershell
 docker compose up -d --force-recreate siem-api
 docker compose --profile tools run --rm lab-client http://nginx/restricted
 ```
 
-Rule lokal hanya menandai event 403 dengan grup `lab_auto_block`; backend juga mensyaratkan level minimal dan IP sumber berada di `LAB_BLOCK_CIDRS`, serta menolak alamat service/gateway. Alamat percobaan di lab adalah `172.29.0.40`. Firewall API berada di network namespace container Nginx dengan `NET_ADMIN`; API tidak memiliki kapabilitas atau rute untuk mengubah firewall host. Untuk mengosongkan aturan uji, hentikan dan buat ulang container Nginx:
+Rule lokal hanya menandai event 403 dengan grup `lab_auto_block`; backend juga mensyaratkan level minimal dan IP sumber berada di `LAB_BLOCK_CIDRS`, serta menolak alamat service/gateway. Alamat percobaan di lab adalah `172.29.0.40`. Batas waktu auto-block disimpan sebagai komentar aturan iptables agar tetap kedaluwarsa setelah container firewall dimulai ulang. Firewall API berada di network namespace container Nginx dengan `NET_ADMIN`; API tidak memiliki kapabilitas atau rute untuk mengubah firewall host. Untuk mengosongkan aturan uji, hentikan dan buat ulang container Nginx:
 
 ```powershell
 docker compose stop firewall nginx

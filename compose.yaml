@@ -12,7 +12,7 @@ services:
       DB_PATH: /app/data/app.db
       SECURITY_LOG_PATH: /app/data/security.log
       WAZUH_ALERTS_FILE: /var/ossec/logs/alerts/alerts.json
-      NGINX_ACCESS_LOG: /var/log/nginx/access.log
+      NGINX_ACCESS_LOG: /var/log/nginx/lab-access.log
       MYSQL_ERROR_LOG: /var/log/mysql/error.log
       FLUENTBIT_HEALTH_URL: http://fluent-bit:2020/api/v1/health
       FIREWALL_API_URL: http://nginx:8088
@@ -36,7 +36,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    command: ["uvicorn", "store.main:app", "--host", "0.0.0.0", "--port", "8001"]
+    command: ["uvicorn", "store.main:app", "--host", "0.0.0.0", "--port", "8001", "--no-access-log"]
     restart: unless-stopped
     env_file: .env
     environment:
@@ -89,7 +89,9 @@ services:
       - ./config/wazuh_indexer_ssl_certs/wazuh.manager.pem:/etc/ssl/filebeat.pem:ro
       - ./config/wazuh_indexer_ssl_certs/wazuh.manager-key.pem:/etc/ssl/filebeat.key:ro
       - ./config/wazuh_manager/ossec.conf:/wazuh-config-mount/etc/ossec.conf:ro
+      - store-data:/store-security:ro
       - ./config/wazuh_manager/local_rules.xml:/var/ossec/etc/rules/local_rules.xml:ro
+      - ./config/wazuh_manager/umbrella_store_rules.xml:/var/ossec/etc/rules/umbrella_store_rules.xml:ro
       - ./config/wazuh_manager/local_decoder.xml:/var/ossec/etc/decoders/local_decoder.xml:ro
     networks:
       siem-net: {}

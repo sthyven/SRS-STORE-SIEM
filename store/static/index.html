@@ -3,22 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f3f1e8">
-  <title>SRS STORE — Objects for everyday work</title>
+  <meta name="theme-color" content="#a71930">
+  <title>UMBRELLA STORE — Perlengkapan yang melindungi cara kerjamu</title>
   <style>
     :root {
       color-scheme: light;
-      --paper: #f3f1e8;
-      --paper-deep: #e9e7dc;
-      --ink: #1b2821;
-      --muted: #758076;
-      --line: #d7d9cd;
-      --green: #355d45;
-      --green-bright: #64866a;
-      --sage: #dce5d8;
-      --amber: #ad7440;
-      --red: #a64638;
-      --white: #fbfaf6;
+      --paper: #fff8f7;
+      --paper-deep: #fde9ec;
+      --ink: #2a1118;
+      --muted: #795f67;
+      --line: #ead1d6;
+      --green: #a71930;
+      --green-bright: #d53b55;
+      --sage: #fbe1e6;
+      --amber: #a05b17;
+      --red: #9e1630;
+      --white: #fffdfd;
       --serif: Georgia, "Times New Roman", serif;
       font-family: "Segoe UI", Arial, sans-serif;
       font-synthesis: none;
@@ -271,12 +271,14 @@
   </style>
   <link rel="stylesheet" href="/static/storefront.css">
   <link rel="stylesheet" href="/static/admin-workspace.css">
+  <link rel="stylesheet" href="/static/umbrella.css">
+  <link rel="icon" href="/static/umbrella-emblem.png" type="image/png">
 </head>
 <body>
   <a class="skip-link" href="#storeMain">Lewati ke konten</a>
   <header class="header">
     <div class="wrap header-inner">
-      <a class="brand" href="#" data-view="home"><span class="brand-mark">S</span><span>SRS STORE</span></a>
+      <a class="brand" href="#" data-view="home"><span class="brand-mark"><img src="/static/umbrella-emblem.png" alt="" width="30" height="30"></span><span>UMBRELLA STORE<small>PERLENGKAPAN YANG MELINDUNGI CARA KERJAMU</small></span></a>
       <nav class="main-nav" aria-label="Navigasi toko">
         <button class="nav-link active" type="button" data-view="home">Katalog</button>
         <button class="nav-link customer-only hidden" type="button" data-view="orders">Pesanan</button>
@@ -297,10 +299,11 @@
   <main id="storeMain" tabindex="-1">
     <section id="homeView" class="view active">
       <div class="wrap hero">
+        <div class="hero-weather" aria-hidden="true"></div>
         <div class="hero-copy">
-          <span class="eyebrow">PILIHAN SRS STORE</span>
-          <h1>Ruang kerja,<span>lebih rapi.</span></h1>
-          <p>Perangkat yang terasa pas di meja dan bertahan melewati banyak jam kerja. Dipilih karena fungsi, bukan sekadar ramai spesifikasi.</p>
+          <span class="eyebrow">UMBRELLA STORE / PROTECTION FOR YOUR ROUTINE</span>
+          <h1>Kerja tenang,<span>terlindungi.</span></h1>
+          <p>Perlengkapan yang menjaga ritme kerja tetap rapi, aman, dan siap menghadapi perubahan cuaca.</p>
           <div class="hero-actions"><button class="button hero-cta" type="button" data-scroll="catalog">Lihat pilihan <span aria-hidden="true">→</span></button><span class="muted" style="font-size:10px">Kurasi perangkat harian</span></div>
           <div class="hero-note">EST. 2024 &nbsp; / &nbsp; SELECTED FOR YOUR DESK</div>
         </div>
@@ -336,7 +339,7 @@
 
     <section id="workView" class="view">
       <div class="wrap">
-        <div class="page-head"><div><span class="eyebrow">SRS STORE / OPERATIONS</span><h1 class="page-title" id="workTitle">Dasbor operasional</h1><p id="workSubtitle">Kelola pesanan sesuai peran akun.</p></div><button class="button button-line" type="button" data-view="home">← Kembali ke toko</button></div>
+        <div class="page-head"><div><span class="eyebrow">UMBRELLA STORE / OPERATIONS</span><h1 class="page-title" id="workTitle">Dasbor operasional</h1><p id="workSubtitle">Kelola pesanan sesuai peran akun.</p></div><button class="button button-line" type="button" data-view="home">← Kembali ke toko</button></div>
         <div id="workList" class="surface"><div class="surface-body spinner">Memuat pesanan kerja…</div></div>
       </div>
     </section>
@@ -419,8 +422,18 @@
     </section>
   </main>
 
-  <footer class="footer"><div class="wrap footer-inner"><span>© 2026 SRS STORE · Objects for everyday work.</span><span>Secure checkout · Bantuan: support@srs.local</span></div></footer>
+  <footer class="footer"><div class="wrap footer-inner"><span>© 2026 UMBRELLA STORE · Objects for everyday work.</span><span>Secure checkout · Bantuan: support@srs.local</span></div></footer>
 
+  <nav class="lens-dock" aria-label="Navigasi bawah">
+    <button type="button" data-view="home" aria-current="page"><span aria-hidden="true">⌂</span>Toko</button>
+    <button type="button" data-lens-catalog><span aria-hidden="true">⌕</span>Katalog</button>
+    <button type="button" data-lens-cart><span aria-hidden="true">▱</span>Tas</button>
+    <button type="button" data-lens-account><span aria-hidden="true">◎</span>Akun</button>
+    <button type="button" class="customer-only hidden" data-view="orders"><span aria-hidden="true">≡</span>Pesanan</button>
+    <button type="button" class="seller-only hidden" data-view="work"><span aria-hidden="true">≡</span>Kerja</button>
+    <button type="button" class="courier-only hidden" data-view="work"><span aria-hidden="true">≡</span>Kirim</button>
+    <button type="button" class="admin-only hidden" data-view="admin"><span aria-hidden="true">◇</span>Admin</button>
+  </nav>
   <div id="modalRoot"></div>
   <div id="toastRegion" class="toast-region" aria-live="polite"></div>
   <script>
@@ -562,7 +575,7 @@
       window.scrollTo({ top: 0, behavior: 'smooth' });
       if (name === 'orders') loadOrders();
       if (name === 'work') loadWorkOrders();
-      $$('.main-nav [data-view]').forEach(link => {
+      $$('.main-nav [data-view], .lens-dock [data-view]').forEach(link => {
         if (link.dataset.view === name) link.setAttribute('aria-current', 'page');
         else link.removeAttribute('aria-current');
       });
@@ -588,7 +601,7 @@
       const roleLabel = { customer: 'Pembeli', seller: 'Penjual', courier: 'Kurir', admin: 'Administrator' }[state.user.role] || state.user.role;
       $('#modalRoot').innerHTML = `
         <div class="overlay" data-overlay="profile"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
-          <div class="dialog-head"><div><span class="eyebrow">AKUN SRS STORE</span><h2 id="profileTitle">Profil saya</h2></div><button class="close-button" data-close-modal aria-label="Tutup">×</button></div>
+          <div class="dialog-head"><div><span class="eyebrow">AKUN UMBRELLA STORE</span><h2 id="profileTitle">Profil saya</h2></div><button class="close-button" data-close-modal aria-label="Tutup">×</button></div>
           <div class="dialog-body">
             <div class="profile-grid"><div class="profile-avatar"><span id="profileInitial">${initial}</span><img id="profilePhoto" alt="Foto profil" hidden></div><div class="profile-meta"><strong>${escapeHtml(state.user.full_name)}</strong><span>@${escapeHtml(state.user.username)}</span><span>${escapeHtml(state.user.email)}</span><span class="status approved">${escapeHtml(roleLabel)}</span></div></div>
             <form id="avatarForm" class="profile-photo-form">
@@ -654,12 +667,16 @@
       remove.addEventListener('click', () => { if (!remove.disabled) update('DELETE'); });
     }
 
+    let authProviders = null;
     function openAuth(mode = 'login') {
       $('#modalRoot').innerHTML = `
-        <div class="overlay" data-overlay="auth"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="authTitle">
-          <div class="dialog-head"><div><span class="eyebrow">SRS STORE / ACCOUNT</span><h2 id="authTitle">${mode === 'login' ? 'Selamat datang kembali.' : 'Buat akun baru.'}</h2><p>Masuk untuk berbelanja dan memantau pesanannya.</p></div><button class="close-button" data-close-modal aria-label="Tutup">×</button></div>
-          <div class="dialog-body"><div class="auth-tabs"><button class="auth-tab ${mode === 'login' ? 'active' : ''}" data-auth-mode="login">Masuk</button><button class="auth-tab ${mode === 'register' ? 'active' : ''}" data-auth-mode="register">Daftar</button></div>
+        <div class="overlay" data-overlay="auth"><section class="dialog auth-stage" data-mode="${mode}" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+          <div class="dialog-head"><div><span class="eyebrow">UMBRELLA STORE / ACCOUNT</span><h2 id="authTitle">${mode === 'login' ? 'Selamat datang kembali.' : 'Buat akun baru.'}</h2><p>Masuk untuk berbelanja dan memantau pesanannya.</p></div><button class="close-button" data-close-modal aria-label="Tutup">×</button></div>
+          <aside class="auth-brand" aria-hidden="true"><img src="/static/umbrella-emblem.png" alt="" width="96" height="96"><span>UMBRELLA STORE</span><strong>${mode === 'login' ? 'Kembali ke ruang kerjamu.' : 'Mulai dari sini.'}</strong></aside>
+          <div class="dialog-body auth-body"><div class="auth-tabs"><button class="auth-tab ${mode === 'login' ? 'active' : ''}" data-auth-mode="login">Masuk</button><button class="auth-tab ${mode === 'register' ? 'active' : ''}" data-auth-mode="register">Daftar</button></div>
             <div id="authNotice" class="notice" aria-live="polite"></div>
+            <a id="googleAuth" class="button button-line social-auth" href="/api/auth/google/start" hidden><span aria-hidden="true">G</span> Lanjutkan dengan Google</a>
+            <small id="otpAvailability"></small>
             <form id="authForm" data-mode="${mode}">
               ${mode === 'register' ? '<div class="field"><label>Nama lengkap</label><input name="full_name" minlength="2" maxlength="80" autocomplete="name" required></div>' : ''}
               <div class="field"><label>Username</label><input name="username" minlength="3" maxlength="${mode === 'register' ? 30 : 80}" ${mode === 'register' ? 'pattern="[A-Za-z0-9_]+" title="Gunakan hanya huruf, angka, dan garis bawah (_)."' : ''} autocomplete="username" required>${mode === 'register' ? '<small>3–30 karakter; gunakan huruf, angka, atau garis bawah (_).</small>' : ''}</div>
@@ -669,6 +686,32 @@
             </form>
           </div>
         </section></div>`;
+      const dialog = $('.auth-stage');
+      const updateProviders = (available) => {
+        if (!dialog.isConnected || !available) return;
+        const google = $('#googleAuth', dialog);
+        google.hidden = false;
+        if (available.google) {
+          google.href = '/api/auth/google/start';
+          google.removeAttribute('aria-disabled');
+          google.classList.remove('is-disabled');
+        } else {
+          google.removeAttribute('href');
+          google.setAttribute('aria-disabled', 'true');
+          google.classList.add('is-disabled');
+        }
+        if (mode === 'register' && !available.smtp) {
+          $('#otpAvailability', dialog).textContent = 'Pengiriman kode email belum aktif. Hubungi pengelola toko.';
+          $('#sendEmailCode', dialog).disabled = true;
+        }
+      };
+      api('/api/auth/providers', {}, false).then(available => { authProviders = available; updateProviders(available); }).catch(() => {});
+      $('#googleAuth').addEventListener('click', (event) => {
+        if ($('#googleAuth').getAttribute('aria-disabled') === 'true') {
+          event.preventDefault();
+          $('#authNotice').textContent = 'Masuk dengan Google belum diaktifkan pengelola. Isi GOOGLE_CLIENT_ID dan GOOGLE_CLIENT_SECRET lalu buat ulang container.';
+        }
+      });
       $('#authForm').addEventListener('submit', submitAuth);
       if (mode === 'register') {
         const verification = document.createElement('div');
@@ -678,6 +721,8 @@
         $('#sendEmailCode').addEventListener('click', requestEmailCode);
         $('#registerPassword').addEventListener('input', updatePasswordStrength);
       }
+      updateProviders(authProviders);
+      focusModal($('#accountButton'));
     }
 
     function updatePasswordStrength(event) {
@@ -882,7 +927,7 @@
         state.currentProduct = item;
         $('#modalRoot').innerHTML = `
           <div class="overlay" data-overlay="product"><section class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="productDetailTitle">
-            <div class="dialog-head"><div><span class="eyebrow">${escapeHtml(item.category)}</span><p>${item.review_count ? `★ ${item.average_rating} · ${item.review_count} ulasan` : 'Pilihan SRS STORE'}</p></div><button class="close-button" data-close-modal aria-label="Tutup">×</button></div>
+            <div class="dialog-head"><div><span class="eyebrow">${escapeHtml(item.category)}</span><p>${item.review_count ? `★ ${item.average_rating} · ${item.review_count} ulasan` : 'Pilihan UMBRELLA STORE'}</p></div><button class="close-button" data-close-modal aria-label="Tutup">×</button></div>
             <div class="dialog-body"><div class="detail-product"><div class="detail-image"><img src="${escapeHtml(productImage(item.image_url))}" alt="${escapeHtml(item.name)}"></div><div class="detail-copy"><span class="eyebrow">${item.stock > 0 ? `${item.stock} unit tersedia` : 'Stok habis'}</span><h2 id="productDetailTitle">${escapeHtml(item.name)}</h2><div class="detail-price">${rupiah(item.price)}</div><p>${escapeHtml(item.description)}</p><button class="button button-dark" data-add-cart="${item.id}" ${item.stock < 1 ? 'disabled' : ''}>Tambah ke tas →</button></div></div>
               <div style="margin-top:22px"><div class="surface-title">Catatan pembeli</div>
                 ${state.user?.role === 'customer' ? `<form id="reviewForm" style="margin-top:12px"><div class="form-grid"><div class="field"><label>Rating</label><select name="rating" required><option value="5">★★★★★ · Sangat baik</option><option value="4">★★★★ · Baik</option><option value="3">★★★ · Cukup</option><option value="2">★★ · Kurang</option><option value="1">★ · Buruk</option></select></div><div class="field"><label>Ulasan</label><input name="comment" minlength="3" maxlength="1000" placeholder="Tulis pengalaman setelah membeli" required></div></div><button class="button button-line" type="submit">Kirim ulasan</button><div id="reviewNotice" class="notice"></div></form>` : ''}
@@ -1413,6 +1458,14 @@
       }
       const target = event.target.closest('button, a, [data-product]');
       if (!target) return;
+      if (target.hasAttribute('data-lens-account')) { $('#accountButton').click(); return; }
+      if (target.hasAttribute('data-lens-cart')) { $('#cartButton').click(); return; }
+      if (target.hasAttribute('data-lens-catalog')) {
+        showView('home');
+        $('#catalogTitle').focus({ preventScroll: true });
+        if (document.activeElement !== $('#catalogTitle')) requestAnimationFrame(() => $('#catalogTitle').focus({ preventScroll: true }));
+        return;
+      }
       if (target.dataset.view) { event.preventDefault(); showView(target.dataset.view); }
       if (target.dataset.scroll) document.getElementById(target.dataset.scroll)?.scrollIntoView({ behavior: 'smooth' });
       if (target.id === 'accountButton') state.user ? openProfile() : openAuth();
@@ -1484,7 +1537,39 @@
       initializeHero();
       await loadProducts();
     }
-    initialize();
+    function initializeWeather() {
+      const hero = $('.hero');
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+      let frame = 0;
+      const paint = () => {
+        frame = 0;
+        const bounds = hero.getBoundingClientRect();
+        const offset = reduced.matches ? 0 : Math.min(80, Math.max(0, -bounds.top + 80) * .24);
+        hero.style.setProperty('--weather-offset', `${offset}px`);
+      };
+      window.addEventListener('scroll', () => { if (!frame) frame = requestAnimationFrame(paint); }, {passive: true});
+      reduced.addEventListener('change', paint);
+      paint();
+    }
+    async function restoreSocialSession() {
+      const url = new URL(location.href);
+      const status = url.searchParams.get('social');
+      if (!status) return;
+      url.searchParams.delete('social');
+      history.replaceState(null, '', url.pathname + url.search + url.hash);
+      try {
+        if (status !== 'success') throw new Error();
+        const data = await api('/api/auth/google/session', {method: 'POST'}, false);
+        state.sessionVersion++;
+        state.user = data.user;
+        state.token = data.access_token;
+        state.refreshToken = data.refresh_token;
+        saveSession(); updateHeader();
+        if (state.user.role === 'customer') await refreshCart().catch(() => {});
+      } catch { openAuth(); $('#authNotice').textContent = 'Masuk lewat Google belum berhasil. Coba lagi atau gunakan akun toko.'; }
+    }
+    initializeWeather();
+    initialize().then(restoreSocialSession);
   </script>
 </body>
 </html>

@@ -1,0 +1,62 @@
+<group name="umbrella_store,">
+  <!-- UMBRELLA STORE events: JSON lines from /store-security/store-security.log.
+       Alert only. These rules are deliberately NOT in lab_auto_block: blocking a shopper
+       for a mistyped password would let one person lock out a shared network. -->
+  <rule id="100300" level="3">
+    <field name="event">^login_failed$</field>
+    <description>Umbrella Store: gagal masuk untuk $(username).</description>
+    <mitre><id>T1110</id></mitre>
+    <group>authentication,</group>
+  </rule>
+
+  <rule id="100301" level="10" frequency="6" timeframe="300">
+    <if_matched_sid>100300</if_matched_sid>
+    <same_field>ip</same_field>
+    <description>Umbrella Store: percobaan masuk berulang dari $(ip) (kemungkinan tebak password).</description>
+    <mitre><id>T1110</id></mitre>
+    <group>authentication,</group>
+  </rule>
+
+  <rule id="100302" level="7">
+    <field name="event">^login_locked$</field>
+    <description>Umbrella Store: akun $(username) terkunci sementara setelah percobaan gagal.</description>
+    <group>authentication,</group>
+  </rule>
+
+  <rule id="100303" level="10">
+    <field name="event">^admin_access_denied$|^role_access_denied$</field>
+    <description>Umbrella Store: akses ditolak ke area terbatas oleh $(username) dari $(ip).</description>
+    <mitre><id>T1078</id></mitre>
+    <group>authentication,</group>
+  </rule>
+
+  <rule id="100304" level="8">
+    <field name="event">^google_login_failed$</field>
+    <description>Umbrella Store: verifikasi masuk Google gagal.</description>
+    <group>authentication,</group>
+  </rule>
+
+  <rule id="100305" level="5">
+    <field name="event">^smtp_configuration_invalid$|^smtp_delivery_failed$</field>
+    <description>Umbrella Store: pengiriman kode email gagal; periksa konfigurasi SMTP.</description>
+    <group>operations,</group>
+  </rule>
+
+  <rule id="100306" level="3">
+    <field name="event">^register_success$</field>
+    <description>Umbrella Store: akun pembeli baru terdaftar.</description>
+    <group>authentication,</group>
+  </rule>
+
+  <rule id="100307" level="6">
+    <field name="event">^admin_user_role_changed$</field>
+    <description>Umbrella Store: peran akun diubah oleh $(username).</description>
+    <group>account_admin,</group>
+  </rule>
+
+  <rule id="100308" level="6">
+    <field name="event">^admin_user_status_changed$</field>
+    <description>Umbrella Store: status akun diubah oleh $(username).</description>
+    <group>account_admin,</group>
+  </rule>
+</group>

@@ -33,6 +33,7 @@ ACCESS_TOKEN_MINUTES = 15
 REFRESH_TOKEN_DAYS = 7
 MIN_AUTO_BLOCK_LEVEL = int(os.getenv("AUTO_BLOCK_MIN_LEVEL", "10"))
 AUTO_BLOCK_ENABLED = os.getenv("AUTO_BLOCK_ENABLED", "false").lower() == "true"
+AUTO_BLOCK_DURATION_SECONDS = 60 * 60
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 FIREWALL_API_URL = os.getenv("FIREWALL_API_URL", "").rstrip("/")
@@ -353,7 +354,7 @@ def check_fluentbit() -> dict[str, Any]:
     return {"name": "Fluent Bit", "status": "waiting", "detail": "Health endpoint belum merespons."}
 
 
-def firewall_request(payload: dict[str, str]) -> dict[str, Any]:
+def firewall_request(payload: dict[str, Any]) -> dict[str, Any]:
     if not FIREWALL_API_URL or not FIREWALL_API_TOKEN:
         raise RuntimeError("Firewall lab belum dikonfigurasi.")
     request = urllib.request.Request(
@@ -450,7 +451,11 @@ async def process_new_alerts() -> None:
             try:
                 result = await asyncio.to_thread(
                     firewall_request,
-                    {"ip_address": source_ip, "alert_id": identifier},
+                    {
+                        "ip_address": source_ip,
+                        "alert_id": identifier,
+                        "expires_in": AUTO_BLOCK_DURATION_SECONDS,
+                    },
                 )
                 with get_db() as conn:
                     conn.execute(

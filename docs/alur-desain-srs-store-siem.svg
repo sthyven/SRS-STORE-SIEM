@@ -1,0 +1,149 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1120" viewBox="0 0 1600 1120" role="img" aria-labelledby="title description">
+  <title id="title">Alur Desain SRS STORE + SIEM</title>
+  <desc id="description">Diagram arsitektur toko online dan jalur monitoring serta auto-block Wazuh yang terisolasi di Docker lab.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+      <path d="M1,1 L11,6 L1,11 Z" fill="#62758a"/>
+    </marker>
+    <marker id="arrow-teal" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+      <path d="M1,1 L11,6 L1,11 Z" fill="#147d86"/>
+    </marker>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; fill: #203040; }
+      .title { font-size: 35px; font-weight: 700; fill: #16324f; }
+      .subtitle { font-size: 18px; fill: #596b7a; }
+      .section { font-size: 17px; font-weight: 700; letter-spacing: 1.2px; fill: #16324f; }
+      .node-title { font-size: 17px; font-weight: 700; fill: #16324f; }
+      .node-copy { font-size: 14px; fill: #45596c; }
+      .small { font-size: 13px; fill: #596b7a; }
+      .label { font-size: 12px; font-weight: 700; letter-spacing: .5px; }
+      .foot { font-size: 13px; fill: #45596c; }
+      .flow { fill: none; stroke: #62758a; stroke-width: 3; marker-end: url(#arrow); }
+      .flow-teal { fill: none; stroke: #147d86; stroke-width: 3; marker-end: url(#arrow-teal); }
+      .flow-dashed { fill: none; stroke: #8797a6; stroke-width: 2.5; stroke-dasharray: 8 7; marker-end: url(#arrow); }
+    </style>
+  </defs>
+
+  <rect width="1600" height="1120" fill="#f7f9fb"/>
+  <text x="64" y="70" class="title">SRS STORE + SIEM</text>
+  <text x="64" y="103" class="subtitle">Alur desain sistem dan respons defensif di lingkungan Docker</text>
+  <rect x="1285" y="49" width="250" height="36" rx="18" fill="#e7f4ec"/>
+  <text x="1410" y="72" text-anchor="middle" class="label" fill="#28734d">IMPLEMENTASI TERUJI DI LAB</text>
+
+  <!-- Store application flow -->
+  <rect x="48" y="132" width="1504" height="312" rx="20" fill="#ffffff" stroke="#d6e0e7" stroke-width="2"/>
+  <text x="76" y="171" class="section">01  /  ALUR APLIKASI TOKO</text>
+  <text x="1518" y="171" text-anchor="end" class="small">Jalur aplikasi dan pencatatan toko; terpisah dari auto-block SIEM</text>
+
+  <rect x="78" y="205" width="205" height="108" rx="14" fill="#eef4fa" stroke="#b8c8d8" stroke-width="1.5"/>
+  <circle cx="105" cy="235" r="13" fill="#d5e5f3"/>
+  <text x="128" y="241" class="node-title">Pengguna</text>
+  <text x="98" y="272" class="node-copy">Customer: daftar, belanja</text>
+  <text x="98" y="294" class="node-copy">Admin: kelola toko</text>
+
+  <path d="M283 259 H337" class="flow"/>
+
+  <rect x="348" y="205" width="220" height="108" rx="14" fill="#eaf3f5" stroke="#99c7cb" stroke-width="1.5"/>
+  <text x="370" y="241" class="node-title">Antarmuka SRS STORE</text>
+  <text x="370" y="272" class="node-copy">Website toko</text>
+  <text x="370" y="294" class="node-copy">Lokal: 127.0.0.1:8001</text>
+
+  <path d="M568 259 H622" class="flow"/>
+
+  <rect x="633" y="205" width="338" height="108" rx="14" fill="#eaf3f5" stroke="#99c7cb" stroke-width="1.5"/>
+  <text x="656" y="241" class="node-title">Store API · FastAPI</text>
+  <text x="656" y="270" class="node-copy">Autentikasi dan hak akses</text>
+  <text x="656" y="292" class="node-copy">Produk · pesanan · pembayaran · ulasan</text>
+
+  <path d="M971 259 H1025" class="flow"/>
+
+  <rect x="1036" y="205" width="220" height="108" rx="14" fill="#eef4fa" stroke="#b8c8d8" stroke-width="1.5"/>
+  <text x="1058" y="241" class="node-title">Data toko</text>
+  <text x="1058" y="272" class="node-copy">Database aplikasi</text>
+  <text x="1058" y="294" class="node-copy">Bukti bayar tersimpan privat</text>
+
+  <path d="M802 313 V350" class="flow-teal"/>
+  <rect x="633" y="356" width="623" height="58" rx="12" fill="#f4f7fa" stroke="#d6e0e7" stroke-width="1.5"/>
+  <text x="655" y="382" class="node-title" style="font-size:15px">Audit aktivitas aplikasi</text>
+  <text x="655" y="402" class="small">Login berhasil/gagal dan akses admin dicatat dalam log keamanan toko.</text>
+  <rect x="1280" y="356" width="235" height="58" rx="12" fill="#fff4db" stroke="#e6c875" stroke-width="1.5"/>
+  <text x="1397" y="380" text-anchor="middle" class="label" fill="#795d12">TIDAK DITERUSKAN</text>
+  <text x="1397" y="400" text-anchor="middle" class="small">ke pipeline Wazuh saat ini</text>
+
+  <!-- SIEM pipeline -->
+  <rect x="48" y="464" width="1504" height="516" rx="20" fill="#ffffff" stroke="#d6e0e7" stroke-width="2"/>
+  <text x="76" y="504" class="section">02  /  PEMANTAUAN DAN RESPONS DEFENSIF</text>
+  <rect x="1180" y="480" width="335" height="32" rx="16" fill="#f0f3f6"/>
+  <text x="1347" y="501" text-anchor="middle" class="label" fill="#45596c">BATAS JARINGAN DOCKER LAB</text>
+
+  <rect x="70" y="530" width="212" height="142" rx="14" fill="#eef4fa" stroke="#b8c8d8" stroke-width="1.5"/>
+  <text x="91" y="565" class="node-title">Sumber log</text>
+  <text x="91" y="594" class="node-copy">Nginx lab</text>
+  <text x="91" y="615" class="small">403 → lab-access.log</text>
+  <line x1="91" y1="630" x2="257" y2="630" stroke="#d6e0e7"/>
+  <text x="91" y="652" class="small">MySQL error / slow log</text>
+
+  <path d="M282 600 H327" class="flow"/>
+
+  <rect x="338" y="530" width="190" height="142" rx="14" fill="#eaf3f5" stroke="#99c7cb" stroke-width="1.5"/>
+  <text x="359" y="565" class="node-title">Fluent Bit</text>
+  <text x="359" y="596" class="node-copy">Membaca file log</text>
+  <text x="359" y="618" class="node-copy">Meneruskan ke Wazuh</text>
+  <text x="359" y="649" class="small">Syslog RFC3164</text>
+
+  <path d="M528 600 H573" class="flow"/>
+
+  <rect x="584" y="530" width="205" height="142" rx="14" fill="#eef4fa" stroke="#b8c8d8" stroke-width="1.5"/>
+  <text x="605" y="565" class="node-title">Wazuh Manager</text>
+  <text x="605" y="596" class="node-copy">Decode dan evaluasi</text>
+  <text x="605" y="618" class="node-copy">event log yang masuk</text>
+  <text x="605" y="649" class="small">Dashboard: port 8443</text>
+
+  <path d="M789 600 H834" class="flow"/>
+
+  <rect x="845" y="530" width="220" height="142" rx="14" fill="#fff4db" stroke="#e6c875" stroke-width="1.5"/>
+  <text x="866" y="565" class="node-title">Rule lokal 100101</text>
+  <text x="866" y="596" class="node-copy">Event HTTP 403</text>
+  <text x="866" y="618" class="node-copy">Level 10</text>
+  <text x="866" y="649" class="small">Grup: lab_auto_block</text>
+
+  <path d="M1065 600 H1110" class="flow"/>
+
+  <rect x="1121" y="530" width="212" height="142" rx="14" fill="#eaf3f5" stroke="#99c7cb" stroke-width="1.5"/>
+  <text x="1142" y="565" class="node-title">SIEM API</text>
+  <text x="1142" y="596" class="node-copy">Memeriksa grup &amp; level</text>
+  <text x="1142" y="618" class="node-copy">Allowlist &amp; IP pengecualian</text>
+  <text x="1142" y="649" class="small">API lokal: port 8000</text>
+
+  <path d="M1333 600 H1378" class="flow-teal"/>
+
+  <rect x="1389" y="530" width="140" height="142" rx="14" fill="#e7f4ec" stroke="#8dc4a2" stroke-width="1.5"/>
+  <text x="1459" y="565" text-anchor="middle" class="node-title" style="font-size:15px">Firewall lab</text>
+  <text x="1459" y="596" text-anchor="middle" class="node-copy">iptables DROP</text>
+  <text x="1459" y="618" text-anchor="middle" class="small">maks. 60 menit</text>
+  <text x="1459" y="649" text-anchor="middle" class="small">namespace Nginx</text>
+
+  <!-- Dashboard observation -->
+  <path d="M685 672 V718 H554" class="flow-dashed"/>
+  <path d="M1227 672 V718 H1111" class="flow-dashed"/>
+  <rect x="353" y="718" width="778" height="67" rx="13" fill="#f4f7fa" stroke="#c7d3dd" stroke-width="1.5"/>
+  <text x="742" y="747" text-anchor="middle" class="node-title" style="font-size:16px">Dashboard SIEM</text>
+  <text x="742" y="769" text-anchor="middle" class="node-copy">Melihat alert Wazuh, kesehatan pipeline, dan status blokir / waktu kedaluwarsa</text>
+
+  <!-- TTL return -->
+  <path d="M1459 672 V835 H1320" class="flow-dashed"/>
+  <rect x="1083" y="810" width="237" height="55" rx="12" fill="#f4f7fa" stroke="#c7d3dd" stroke-width="1.5"/>
+  <text x="1201" y="833" text-anchor="middle" class="node-title" style="font-size:14px">Pembersihan TTL</text>
+  <text x="1201" y="852" text-anchor="middle" class="small">Hapus aturan saat kedaluwarsa</text>
+  <path d="M1083 838 H1000 V692 H1459 V672" class="flow-dashed"/>
+  <rect x="353" y="810" width="620" height="55" rx="12" fill="#e7f4ec" stroke="#8dc4a2" stroke-width="1.5"/>
+  <text x="373" y="833" class="node-title" style="font-size:14px">Hasil uji terverifikasi</text>
+  <text x="373" y="852" class="small">172.29.0.40 → alert 100101 → DROP sementara → request berikutnya timeout.</text>
+
+  <rect x="70" y="890" width="1459" height="62" rx="12" fill="#fff4db" stroke="#e6c875" stroke-width="1.5"/>
+  <text x="92" y="916" class="label" fill="#795d12">BATAS PENTING</text>
+  <text x="92" y="938" class="foot">Auto-block hanya melindungi jalur Nginx di Docker lab (172.29.0.0/24); bukan storefront publik, tunnel Cloudflare, atau firewall Windows/host.</text>
+
+  <text x="64" y="1030" class="small">Catatan presentasi: respons ini otomasi berbasis rule Wazuh, bukan AI generatif atau serangan balik.</text>
+  <text x="1536" y="1030" text-anchor="end" class="small">SRS STORE + SIEM  ·  RKS-320</text>
+</svg>

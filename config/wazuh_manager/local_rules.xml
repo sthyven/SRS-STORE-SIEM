@@ -1,11 +1,6 @@
 <group name="local,lab_web,">
-  <rule id="100100" level="3">
-    <decoded_as>srs-nginx-access</decoded_as>
-    <description>SRS lab: nginx access from $(srcip).</description>
-  </rule>
-
   <rule id="100101" level="10">
-    <if_sid>100100</if_sid>
+    <if_sid>31101</if_sid>
     <match> 403 </match>
     <description>SRS lab: forbidden web request from $(srcip).</description>
     <group>lab_auto_block,</group>

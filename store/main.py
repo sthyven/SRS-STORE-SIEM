@@ -1,6 +1,7 @@
 """SRS STORE e-commerce application, kept separate from the SIEM console."""
 
 import io
+import hashlib
 import hmac
 import smtplib
 import ssl
@@ -22,7 +23,8 @@ from typing import Any, Literal
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
+from store import social
 from starlette.concurrency import run_in_threadpool
 from PIL import Image, ImageOps, UnidentifiedImageError
 from fastapi.staticfiles import StaticFiles
@@ -245,6 +247,16 @@ def init_db() -> None:
             CREATE TABLE IF NOT EXISTS store_user_avatars (
                 user_id INTEGER PRIMARY KEY REFERENCES store_users(id) ON DELETE CASCADE,
                 image BLOB NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS store_google_accounts (
+                subject TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL UNIQUE REFERENCES store_users(id) ON DELETE CASCADE
+            );
+            CREATE TABLE IF NOT EXISTS store_google_flow (
+                digest TEXT PRIMARY KEY,
+                kind TEXT NOT NULL,
+                payload TEXT NOT NULL,
+                expires_at TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS store_sessions (
                 session_id TEXT PRIMARY KEY,
@@ -736,7 +748,7 @@ def send_verification_email(email: str, code: str) -> None:
         raise HTTPException(status_code=422, detail="Format alamat email tidak valid.") from None
 
     message = EmailMessage()
-    message["Subject"] = "Kode verifikasi SRS STORE"
+    message["Subject"] = "Kode verifikasi UMBRELLA STORE"
     message["From"], message["To"] = from_address, to_address
     message.set_content(f"Kode verifikasi Anda: {code}. Berlaku 10 menit. Jangan bagikan kode ini.")
     stage = "connect"
@@ -780,6 +792,112 @@ async def redact_signup_validation(request: Request, exc: RequestValidationError
     return await request_validation_exception_handler(request, exc)
 
 
+@app.get("/api/auth/providers")
+def auth_providers():
+    smtp = all(os.getenv(key, "").strip() for key in ("SMTP_HOST", "SMTP_FROM"))
+    return {"google": social.config() is not None, "smtp": smtp}
+
+
+GOOGLE_COOKIE = "umbrella_google_flow"
+
+
+def google_flow_add(conn, kind, payload):
+    token = secrets.token_urlsafe(32)
+    now = datetime.now(timezone.utc)
+    conn.execute("DELETE FROM store_google_flow WHERE expires_at <= ?", (now.isoformat(),))
+    lifetime = 300 if kind == "start" else 60
+    conn.execute("INSERT INTO store_google_flow VALUES (?, ?, ?, ?)", (
+        hashlib.sha256(token.encode()).hexdigest(), kind, json.dumps(payload),
+        (now + timedelta(seconds=lifetime)).isoformat(),
+    ))
+    return token
+
+
+def google_flow_take(token, kind):
+    if not token or not re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
+        return None
+    with get_db() as conn:
+        row = conn.execute(
+            "DELETE FROM store_google_flow WHERE digest=? AND kind=? AND expires_at>? RETURNING payload",
+            (hashlib.sha256(token.encode()).hexdigest(), kind, utc_now()),
+        ).fetchone()
+        return json.loads(row[0]) if row else None
+
+
+@app.get("/api/auth/google/start")
+def google_start():
+    settings = social.config()
+    if not settings:
+        raise HTTPException(503, "Masuk dengan Google belum dikonfigurasi.")
+    state, nonce, verifier = (secrets.token_urlsafe(32) for _ in range(3))
+    with get_db() as conn:
+        token = google_flow_add(conn, "start", {"state": state, "nonce": nonce, "verifier": verifier})
+    response = RedirectResponse(social.authorization(settings, state, nonce, verifier), 303)
+    response.set_cookie(GOOGLE_COOKIE, token, max_age=300, secure=settings[3], httponly=True, samesite="lax", path="/api/auth/google")
+    return response
+
+
+@app.get("/api/auth/google/callback")
+def google_callback(request: Request, state: str = "", code: str = ""):
+    response = RedirectResponse("/?social=error", 303)
+    settings = social.config()
+    response.delete_cookie(GOOGLE_COOKIE, path="/api/auth/google")
+    if not settings:
+        return response
+    flow = google_flow_take(request.cookies.get(GOOGLE_COOKIE), "start")
+    if not flow or not state.isascii() or not hmac.compare_digest(flow["state"], state) or not 0 < len(code) <= 2048:
+        return response
+    try:
+        claims = social.exchange(settings, code, flow["verifier"], flow["nonce"])
+        if claims.get("email_verified") is not True or claims.get("nonce") != flow["nonce"]:
+            return response
+        email = claims["email"].strip().lower()
+        subject = claims["sub"]
+        if not 0 < len(subject) <= 255 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email) or len(email) > 120:
+            return response
+        with get_db() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            user = conn.execute("""SELECT u.id,u.active,u.role FROM store_users u
+                JOIN store_google_accounts g ON g.user_id=u.id WHERE g.subject=?""", (subject,)).fetchone()
+            if user:
+                if not user["active"] or user["role"] != "customer":
+                    return response
+                user_id = user["id"]
+            else:
+                if conn.execute("SELECT id FROM store_users WHERE lower(email)=?", (email,)).fetchone():
+                    return response  # Existing accounts are never linked by email alone.
+                name = claims.get("name")
+                name = " ".join(name.split())[:80] if isinstance(name, str) else ""
+                username = "google_" + secrets.token_hex(8)
+                user_id = conn.execute("""INSERT INTO store_users
+                    (full_name,username,email,password_hash,created_at) VALUES (?,?,?,?,?)""",
+                    (name or "Pembeli", username, email, PASSWORDS.hash(secrets.token_urlsafe(48)), utc_now())).lastrowid
+                conn.execute("INSERT INTO store_google_accounts VALUES (?,?)", (subject, user_id))
+                log_store_event("register_success", provider="google")
+            token = google_flow_add(conn, "handoff", {"id": user_id})
+        response = RedirectResponse("/?social=success", 303)
+        response.set_cookie(GOOGLE_COOKIE, token, max_age=60, secure=settings[3], httponly=True, samesite="strict", path="/api/auth/google")
+    except (OSError, ValueError, TypeError, KeyError, JWTError, sqlite3.Error):
+        log_store_event("google_login_failed")
+    return response
+
+
+@app.post("/api/auth/google/session")
+def google_session(request: Request, response: Response):
+    flow = google_flow_take(request.cookies.get(GOOGLE_COOKIE), "handoff") if social.config() else None
+    response.delete_cookie(GOOGLE_COOKIE, path="/api/auth/google")
+    if not flow:
+        raise HTTPException(401, "Sesi Google tidak tersedia.")
+    with get_db() as conn:
+        row = conn.execute("""SELECT id,full_name,username,email,role FROM store_users
+            WHERE id=? AND active=1 AND role='customer'""", (flow["id"],)).fetchone()
+    if not row:
+        raise HTTPException(401, "Sesi Google tidak tersedia.")
+    user = dict(row)
+    log_store_event("login_success", provider="google")
+    return {**make_session(user), "user": user}
+
+
 @app.post("/api/auth/email-code")
 def request_email_code(data: EmailCodeInput):
     try:
@@ -789,18 +907,33 @@ def request_email_code(data: EmailCodeInput):
     with get_db() as conn:
         conn.execute("BEGIN IMMEDIATE")
         now = datetime.now(timezone.utc)
-        existing = conn.execute("SELECT sent_at FROM store_email_codes WHERE email = ?", (email,)).fetchone()
+        existing = conn.execute("SELECT * FROM store_email_codes WHERE email = ?", (email,)).fetchone()
         if existing and datetime.fromisoformat(existing["sent_at"]) > now - timedelta(seconds=60):
             raise HTTPException(status_code=429, detail="Tunggu 60 detik sebelum meminta kode lagi.")
         if conn.execute("SELECT id FROM store_users WHERE email = ?", (email,)).fetchone():
             raise HTTPException(status_code=409, detail="Email sudah terdaftar. Silakan masuk.")
         code = f"{secrets.randbelow(1000000):06d}"
-        send_verification_email(email, code)
+        digest = verification_code_digest(email, code)
         sent_at = datetime.now(timezone.utc)
         conn.execute(
             "INSERT OR REPLACE INTO store_email_codes (email, code_hash, expires_at, sent_at, attempts) VALUES (?, ?, ?, ?, 0)",
-            (email, verification_code_digest(email, code), (sent_at + timedelta(minutes=10)).isoformat(), sent_at.isoformat()),
+            (email, digest, (sent_at + timedelta(minutes=10)).isoformat(), sent_at.isoformat()),
         )
+    # SMTP is network I/O; send it after the write transaction so a slow provider
+    # cannot hold the store's write lock. A failed send restores the previous code
+    # (or clears the row) so the 60-second cooldown cannot trap a user who needs a retry.
+    try:
+        send_verification_email(email, code)
+    except HTTPException:
+        with get_db() as conn:
+            if existing:
+                conn.execute(
+                    "INSERT OR REPLACE INTO store_email_codes (email, code_hash, expires_at, sent_at, attempts) VALUES (?, ?, ?, ?, ?)",
+                    (email, existing["code_hash"], existing["expires_at"], existing["sent_at"], existing["attempts"]),
+                )
+            else:
+                conn.execute("DELETE FROM store_email_codes WHERE email = ? AND code_hash = ?", (email, digest))
+        raise
     return {"message": "Kode verifikasi dikirim ke email Anda. Berlaku 10 menit."}
 
 

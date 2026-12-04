@@ -721,10 +721,10 @@
         const data = await api('/api/firewall/blocks');
         const enabled = Boolean(data.enabled);
         $('#autoBlockState').classList.toggle('disabled', !enabled);
-        $('#autoBlockState').innerHTML = `<span class="status-dot ${enabled ? 'connected' : 'waiting'}"></span><div><strong>${enabled ? 'Automatic response aktif' : 'Automatic response nonaktif'}</strong><p>${escapeHtml(data.message || `Wazuh level ${state.overview?.auto_block_min_level ?? '—'}+ · hanya grup lab_auto_block`)}</p></div>`;
+        $('#autoBlockState').innerHTML = `<span class="status-dot ${enabled ? 'connected' : 'waiting'}"></span><div><strong>${enabled ? 'Automatic response aktif' : 'Automatic response nonaktif'}</strong><p>${escapeHtml(data.message || `Wazuh level ${state.overview?.auto_block_min_level ?? '—'}+ · hanya grup lab_auto_block · blokir otomatis 60 menit`)}</p></div>`;
         const blocks = data.items || [];
         $('#blockedAddresses').innerHTML = blocks.length
-          ? `<div class="table-wrap"><table><thead><tr><th>Alamat IP</th><th>Action</th></tr></thead><tbody>${blocks.map((item) => `<tr><td class="ip-cell">${escapeHtml(item.ip_address || item.ip || item)}</td><td><span class="severity high">blocked in lab</span></td></tr>`).join('')}</tbody></table></div>`
+          ? `<div class="table-wrap"><table><thead><tr><th>Alamat IP</th><th>Action</th></tr></thead><tbody>${blocks.map((item) => `<tr><td class="ip-cell">${escapeHtml(item.ip_address || item.ip || item)}</td><td><span class="severity high">blocked in lab</span><span class="event-meta">${item.expires_at ? `Otomatis dibuka ${escapeHtml(formatTimestamp(item.expires_at))}` : 'Blokir manual'}</span></td></tr>`).join('')}</tbody></table></div>`
           : '<div class="empty-state">Belum ada alamat yang diblokir di lab.</div>';
       } catch (error) {
         $('#blockedAddresses').innerHTML = `<div class="empty-state"><strong>Firewall belum tersedia.</strong>${escapeHtml(error.message)}</div>`;

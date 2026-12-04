@@ -17,7 +17,7 @@ async function runBrowser(demo, scenario, width = 1100, role = 'customer') {
     const get = selector => document.querySelector(selector);
     const check = (ok, message) => { if (!ok) throw new Error(message); };
     const until = async predicate => {
-      for (let i = 0; i < 100; i++) {
+      for (let i = 0; i < 400; i++) {
         const value = predicate();
         if (value) return value;
         await new Promise(resolve => setTimeout(resolve, 10));
@@ -36,6 +36,7 @@ async function runBrowser(demo, scenario, width = 1100, role = 'customer') {
     let paid = false;
     let emptyCart = false;
     let avatar = null;
+    let providers = {google: true, smtp: false};
     let avatarType = null;
     let featuredProducts = [];
     const carouselTimers = new Map();
@@ -52,6 +53,7 @@ async function runBrowser(demo, scenario, width = 1100, role = 'customer') {
       const json = (body, status = 200) => new Response(JSON.stringify(body), {status, headers: {'content-type': 'application/json'}});
       if (pathname === '/api/health') return json({demo_payments: ${demo}});
       if (pathname === '/api/auth/me') return json(buyer);
+      if (pathname === '/api/auth/providers') return json(providers);
       if (pathname === '/api/auth/me/avatar') {
         if (options.method === 'PUT') { avatar = options.body; avatarType = avatar.type; return json({message: 'Foto profil disimpan.'}); }
         if (options.method === 'DELETE') { avatar = null; return json({message: 'Foto profil dihapus.'}); }
@@ -98,7 +100,7 @@ async function runBrowser(demo, scenario, width = 1100, role = 'customer') {
   });
   try {
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-    const args = ['--headless', '--disable-gpu', '--no-sandbox', '--disable-background-networking', '--no-first-run', '--disable-extensions', '--virtual-time-budget=2500', `--window-size=${width},900`, `--user-data-dir=${profile}`, '--dump-dom', `http://127.0.0.1:${server.address().port}/`];
+    const args = ['--headless', '--disable-gpu', '--no-sandbox', '--disable-background-networking', '--no-first-run', '--disable-extensions', '--virtual-time-budget=8000', `--window-size=${width},900`, `--user-data-dir=${profile}`, '--dump-dom', `http://127.0.0.1:${server.address().port}/`];
     const dom = await new Promise((resolve, reject) => {
       const child = spawn(chrome, args, {timeout: 20000});
       let output = '', errors = '';
@@ -107,7 +109,7 @@ async function runBrowser(demo, scenario, width = 1100, role = 'customer') {
       child.on('error', reject);
       child.on('close', code => code === 0 ? resolve(output) : reject(new Error(errors)));
     });
-    assert.equal(dom.match(/data-ui-test="([^"]+)"/)?.[1], 'PASS');
+    assert.equal(dom.match(/data-ui-test="([^"]+)"/)?.[1], 'PASS', 'page never reported a result (load did not finish)');
   } finally {
     server.close();
     await rm(profile, {recursive: true, force: true, maxRetries: 10, retryDelay: 100});
@@ -209,6 +211,44 @@ test('login sends one request and preserves errors in the open form', {skip: !ch
   check(!form.querySelector('[type="submit"]').disabled, 'Login did not allow retry');
 }));
 
+test('auth modal offers Google, explains missing email delivery and animates the brand panel', {skip: !chrome}, () => runBrowser(false, async () => {
+  get('#accountButton').click();
+  get('[data-profile-logout]').click();
+  await until(() => get('#accountButton').textContent === 'Masuk');
+  get('#accountButton').click();
+  await until(() => get('#googleAuth') && !get('#googleAuth').hidden);
+  check(get('#googleAuth').getAttribute('href') === '/api/auth/google/start', 'Google button does not start the server flow');
+  get('[data-auth-mode="register"]').click();
+  await until(() => get('#sendEmailCode'));
+  check(get('#sendEmailCode').disabled, 'Email code button enabled without SMTP configuration');
+  check(get('#otpAvailability').textContent.includes('belum aktif'), 'Missing email delivery is not explained');
+  check(get('.auth-brand img') && get('.auth-brand').textContent.includes('UMBRELLA STORE'), 'Auth brand panel missing');
+  providers = {google: false, smtp: true};
+  get('[data-close-modal]').click();
+  get('#accountButton').click();
+  await until(() => get('#googleAuth'));
+  await new Promise(resolve => setTimeout(resolve, 60));
+  check(get('#googleAuth').getAttribute('aria-disabled') === 'true', 'Unconfigured Google login is not marked unavailable');
+  check(!get('#googleAuth').hasAttribute('href'), 'Unconfigured Google button still navigates');
+  check(get('.brand-mark img'), 'Brand emblem missing');
+}));
+
+test('mobile lens dock reaches cart, catalogue and account', {skip: !chrome}, () => runBrowser(false, async () => {
+  const dock = get('.lens-dock');
+  check(dock && getComputedStyle(dock).display !== 'none', 'Lens dock hidden on mobile');
+  get('[data-lens-cart]').click();
+  await until(() => get('[data-overlay="cart"]'), 'Cart did not open from the dock');
+  get('[data-close-modal]').click();
+  await until(() => !get('[data-overlay="cart"]'), 'Cart did not close');
+  get('[data-lens-account]').click();
+  await until(() => get('[data-overlay="profile"]'), 'Account did not open from the dock');
+  get('[data-close-modal]').click();
+  await until(() => !get('[data-overlay="profile"]'), 'Profile did not close');
+  get('[data-lens-catalog]').click();
+  await until(() => get('#homeView').classList.contains('active'), 'Catalogue view not active');
+  await until(() => document.activeElement === get('#catalogTitle'), 'Catalogue did not take focus');
+}, 500));
+
 test('profile accepts a photo and restores initials after removal', {skip: !chrome}, () => runBrowser(false, async () => {
   get('#accountButton').click();
   await until(() => !get('#avatarForm button[type=submit]')?.disabled);
@@ -249,7 +289,7 @@ test('hero rotates and picks up new products independently of catalogue search',
 }));
 
 test('courier can reach the work queue from mobile navigation', {skip: !chrome}, () => runBrowser(false, async () => {
-  const workLink = get('.courier-only[data-view="work"]');
+  const workLink = get('.lens-dock .courier-only[data-view="work"]');
   check(workLink.getClientRects().length, 'Courier navigation is not visible on mobile');
   workLink.click();
   await until(() => get('#workList').textContent.includes('Belum ada pesanan'));

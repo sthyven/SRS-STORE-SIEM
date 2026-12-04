@@ -96,3 +96,10 @@ body { background: var(--paper); }
 .auth-brand strong { text-wrap: balance; max-width: 12ch; }
 .social-auth .google-g { flex: none; }
 .social-auth { gap: 10px; }
+
+@media (max-width: 480px) { .brand small { display: none; } }
+/* Soft scrim so no page text peeks around the floating dock. */
+@media (max-width: 620px) {
+  /* body-level scrim: the dock's own transform would confine a fixed pseudo-element */
+  body::after { position: fixed; right: 0; bottom: 0; left: 0; z-index: 14; height: 112px; background: linear-gradient(transparent, #17090f 42%, #17090f); content: ""; pointer-events: none; }
+}

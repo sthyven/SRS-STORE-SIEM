@@ -141,6 +141,37 @@ class SignupOtpTests(unittest.TestCase):
         for sensitive in (self.CODE, self.EMAIL, self.SMTP_ENV["SMTP_PASSWORD"]):
             self.assertNotIn(sensitive, response.text + log)
 
+    def test_plaintext_relay_is_only_allowed_on_a_private_host(self):
+        os.environ.update(SMTP_HOST="mailpit", SMTP_PORT="1025", SMTP_TLS_MODE="none",
+                          SMTP_USERNAME="", SMTP_PASSWORD="", SMTP_FROM="no-reply@umbrella.local")
+        response = self.request_code()
+        self.assertEqual(response.status_code, 200, response.text)
+        self.smtp.assert_called_once_with("mailpit", 1025, timeout=15)
+        self.smtp_ssl.assert_not_called()
+        self.transport.starttls.assert_not_called()
+        self.transport.send_message.assert_called_once()
+        self.assertNotIn(self.CODE, response.text)
+
+    def test_plaintext_mode_is_refused_for_a_public_provider(self):
+        for host in ("smtp.gmail.com", "smtp.example.test", "8.8.8.8"):
+            with self.subTest(host=host):
+                os.environ.update(SMTP_HOST=host, SMTP_TLS_MODE="none",
+                                  SMTP_USERNAME="", SMTP_PASSWORD="")
+                response = self.request_code()
+                self.assertEqual(response.status_code, 503, response.text)
+                self.assertNotIn(self.CODE, response.text)
+                self.assertIsNone(self.row())
+        self.smtp.assert_not_called()
+        self.smtp_ssl.assert_not_called()
+
+    def test_loopback_ip_and_private_range_are_recognised(self):
+        for host in ("127.0.0.1", "::1", "172.29.0.50", "10.0.0.4", "192.168.1.20", "localhost"):
+            with self.subTest(host=host):
+                self.assertTrue(self.shop.plaintext_relay_allowed(host))
+        for host in ("smtp.gmail.com", "172.29.0.50.example.test", "0.0.0.0", "mailpit.example.test"):
+            with self.subTest(host=host):
+                self.assertFalse(self.shop.plaintext_relay_allowed(host))
+
     def test_relay_can_omit_both_credentials(self):
         os.environ.update(SMTP_USERNAME="", SMTP_PASSWORD="", SMTP_PORT="2525")
         self.assertEqual(self.request_code().status_code, 200)

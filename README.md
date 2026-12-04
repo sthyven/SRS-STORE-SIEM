@@ -65,6 +65,29 @@ Kode enam digit berlaku 10 menit, maksimal lima tebakan per kode, dan pengiriman
 
 Mengubah `.env` tidak berpengaruh sebelum container dibuat ulang: `docker compose up -d --build --force-recreate storefront`. Pengiriman kini tidak lagi menahan lock tulis database; jika pengiriman gagal, kode lama dikembalikan dan pengguna dapat langsung mencoba lagi tanpa menunggu 60 detik.
 
+#### Tanpa akun provider: mail catcher lokal
+
+Untuk demo PBL atau pengujian alur pendaftaran tanpa Gmail, jalankan mail catcher di lab:
+
+```powershell
+docker compose --profile mail up -d mailpit
+```
+
+Lalu isi `.env`:
+
+```text
+SMTP_HOST=mailpit
+SMTP_PORT=1025
+SMTP_TLS_MODE=none
+SMTP_FROM=no-reply@umbrella.local
+SMTP_USERNAME=
+SMTP_PASSWORD=
+```
+
+Buat ulang storefront (`docker compose up -d --build --force-recreate storefront`), minta kode, lalu buka <http://127.0.0.1:8025> untuk membaca kode enam digit. Mailpit hanya menerima pesan dari jaringan lab dan tidak mengirim email ke internet.
+
+`SMTP_TLS_MODE=none` adalah satu-satunya pengecualian terhadap aturan TLS wajib, dan hanya diterima bila `SMTP_HOST` berupa `mailpit`/`localhost`/`127.0.0.1`/`::1`/`host.docker.internal` atau alamat IP privat. Untuk host publik seperti `smtp.gmail.com`, mode ini ditolak dengan HTTP 503 sebelum ada koneksi, sehingga kredensial tidak pernah terkirim tanpa enkripsi. Di luar demo, gunakan `starttls` atau `implicit`.
+
 ### Masuk dengan Google
 
 Login Google bersifat opsional dan hanya aktif bila kredensial diisi. Buat **OAuth client ID** berjenis *Web application* di Google Cloud Console, lalu tambahkan redirect URI yang persis sama dengan `STORE_PUBLIC_ORIGIN` + `/api/auth/google/callback`, misalnya `http://localhost:8001/api/auth/google/callback`. Isi `.env`:
@@ -86,13 +109,15 @@ Store menulis JSON satu baris per event ke `/store-data/store-security.log`. Vol
 | 100300 | 3 | `login_failed` |
 | 100301 | 10 | 6× `login_failed` dari IP yang sama dalam 5 menit |
 | 100302 | 7 | `login_locked` (akun terkunci sementara) |
-| 100303 | 10 | `admin_access_denied`, `role_access_denied` |
+| 100303 | 10 | `admin_access_denied` |
+| 100309 | 10 | `role_access_denied` |
 | 100304 | 8 | `google_login_failed` |
-| 100305 | 5 | `smtp_configuration_invalid`, `smtp_delivery_failed` |
+| 100305 | 5 | `smtp_configuration_invalid` |
+| 100310 | 6 | `smtp_delivery_failed` (tahap `connect`/`starttls`/`auth`/`send`) |
 | 100306 | 3 | `register_success` |
 | 100307/100308 | 6 | perubahan peran / status akun oleh admin |
 
-Aturan toko berada di `config/wazuh_manager/umbrella_store_rules.xml` dan dipasang terpisah dari `local_rules.xml`. Wazuh memakai regex sederhana untuk `<field>`: alternasi `(a|b)` tidak didukung, jadi pola ditulis `^a$|^b$`. Aturan toko **tidak** dimasukkan ke grup `lab_auto_block`. Memblokir IP karena salah password akan membuat satu orang melumpuhkan jaringan bersama, jadi event toko hanya memicu alert. Eskalasi otomatis tetap hanya untuk rule Nginx 403 (`100101`). `store/test_siem.py` menjaga kontrak ini: log harus JSON dengan `event`/`timestamp`, pola rule harus ter-anchor, dan tidak ada rule toko yang menyentuh `lab_auto_block`.
+Aturan toko berada di `config/wazuh_manager/umbrella_store_rules.xml` dan dipasang terpisah dari `local_rules.xml`. Wazuh memakai regex sederhana untuk `<field>`, jadi setiap event punya rule sendiri dengan pola yang di-anchor (`^event$`) alih-alih alternasi. Aturan toko **tidak** dimasukkan ke grup `lab_auto_block`. Memblokir IP karena salah password akan membuat satu orang melumpuhkan jaringan bersama, jadi event toko hanya memicu alert. Eskalasi otomatis tetap hanya untuk rule Nginx 403 (`100101`). `store/test_siem.py` menjaga kontrak ini: log harus JSON dengan `event`/`timestamp`, pola rule harus ter-anchor, dan tidak ada rule toko yang menyentuh `lab_auto_block`.
 
 ## Pengujian
 

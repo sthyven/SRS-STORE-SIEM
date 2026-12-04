@@ -24,8 +24,15 @@
   </rule>
 
   <rule id="100303" level="10">
-    <field name="event">^admin_access_denied$|^role_access_denied$</field>
-    <description>Umbrella Store: akses ditolak ke area terbatas oleh $(username) dari $(ip).</description>
+    <field name="event">^admin_access_denied$</field>
+    <description>Umbrella Store: akses ditolak ke ruang admin oleh $(username) dari $(ip).</description>
+    <mitre><id>T1078</id></mitre>
+    <group>authentication,</group>
+  </rule>
+
+  <rule id="100309" level="10">
+    <field name="event">^role_access_denied$</field>
+    <description>Umbrella Store: akses ditolak ke fitur berperan oleh $(username) dari $(ip).</description>
     <mitre><id>T1078</id></mitre>
     <group>authentication,</group>
   </rule>
@@ -37,8 +44,14 @@
   </rule>
 
   <rule id="100305" level="5">
-    <field name="event">^smtp_configuration_invalid$|^smtp_delivery_failed$</field>
-    <description>Umbrella Store: pengiriman kode email gagal; periksa konfigurasi SMTP.</description>
+    <field name="event">^smtp_configuration_invalid$</field>
+    <description>Umbrella Store: konfigurasi SMTP tidak lengkap atau tidak valid.</description>
+    <group>operations,</group>
+  </rule>
+
+  <rule id="100310" level="6">
+    <field name="event">^smtp_delivery_failed$</field>
+    <description>Umbrella Store: kode verifikasi gagal dikirim (tahap $(stage)).</description>
     <group>operations,</group>
   </rule>
 

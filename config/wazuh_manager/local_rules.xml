@@ -2,7 +2,7 @@
   <rule id="100101" level="10">
     <if_sid>31101</if_sid>
     <match> 403 </match>
-    <description>SRS lab: forbidden web request from $(srcip).</description>
+    <description>Umbrella lab: forbidden web request from $(srcip).</description>
     <group>lab_auto_block,</group>
   </rule>
 </group>

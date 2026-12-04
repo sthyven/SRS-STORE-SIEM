@@ -5,8 +5,12 @@
   --sage: #fbe1e6; --red: #9e1630; --white: #fffdfd;
 }
 body { background: var(--paper); }
-.brand-mark { border-color: #b22c42 !important; background: linear-gradient(145deg,#d94a61,#8f152b) !important; }
-.brand-mark img { width: 29px; height: 29px; border-radius: 7px; object-fit: cover; mix-blend-mode: screen; }
+.brand-mark { border-color: #e2b5bd !important; background: #fff !important; box-shadow: 0 4px 12px #a7193022, inset 0 0 0 3px #fff; }
+.brand-mark img { width: 31px; height: 31px; object-fit: contain; mix-blend-mode: normal; }
+.brand small { display: block; margin-top: 2px; color: var(--muted); font-size: 7.5px; font-weight: 650; letter-spacing: .14em; }
+.hero { position: relative; isolation: isolate; }
+.footer { border-color: var(--line); color: var(--muted); }
+.auth-brand img { width: 96px; height: 96px; object-fit: contain; filter: drop-shadow(0 10px 22px #2b0710aa); }
 .top-note { background: #2a1118 !important; color: #ffe7eb !important; }
 .header { background: #fff8f7ed !important; border-color: var(--line) !important; }
 .button-dark { background: var(--accent) !important; border-color: var(--accent) !important; box-shadow: 0 5px 18px #a7193035 !important; }
@@ -72,3 +76,23 @@ body { background: var(--paper); }
 .auth-tab.active { color: var(--accent-hover) !important; border-color: var(--accent) !important; background: var(--accent-soft) !important; }
 .auth-tab:hover { background: var(--accent-soft) !important; }
 .password-meter span { background: var(--accent) !important; }
+
+/* Keep the rotating product caption readable over any photo. */
+.hero-slide-label { align-items: flex-end; padding-top: 26px; background: linear-gradient(transparent, #1b0710e0 62%); text-shadow: 0 1px 3px #000000b3; }
+.hero-slide-label strong { font-size: .95rem; }
+.hero-slide-label small, .hero-slide-label em { color: #ffe2e7; text-shadow: 0 1px 3px #000000cc; }
+
+/* The dock is opaque so page text cannot show through it. */
+.lens-dock { background: #190a11 !important; }
+@media (max-width: 620px) {
+  body { padding-bottom: 118px; scroll-padding-bottom: 118px; }
+  #authForm button[type=submit] { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 -10px 18px #fff; }
+}
+#otpAvailability:not(:empty) { margin: 4px 0 12px; padding: 9px 11px; border: 1px solid #efcf9f; border-radius: 9px; background: #fff4e3; color: #8a4a10; line-height: 1.5; }
+#authForm [name=email_code]:disabled, #sendEmailCode:disabled { opacity: .55; cursor: not-allowed; }
+
+.auth-stage .auth-brand { justify-items: start; text-align: left; }
+.auth-brand img { margin: 0; }
+.auth-brand strong { text-wrap: balance; max-width: 12ch; }
+.social-auth .google-g { flex: none; }
+.social-auth { gap: 10px; }

@@ -2,6 +2,7 @@
 
 import io
 import hashlib
+import ipaddress
 import hmac
 import smtplib
 import ssl
@@ -723,6 +724,21 @@ def payment_methods() -> list[dict[str, str | bool]]:
             for method in ("qris", "card", "retail", "cod")]
 
 
+PLAINTEXT_RELAY_NAMES = {"mailpit", "localhost", "host.docker.internal"}
+
+
+def plaintext_relay_allowed(host: str) -> bool:
+    """Plain SMTP is only for a mail catcher on this machine or the lab network."""
+    name = host.strip().lower().rstrip(".")
+    if name in PLAINTEXT_RELAY_NAMES:
+        return True
+    try:
+        address = ipaddress.ip_address(name)
+    except ValueError:
+        return False
+    return address.is_loopback or (address.is_private and not address.is_unspecified)
+
+
 def send_verification_email(email: str, code: str) -> None:
     host = os.getenv("SMTP_HOST", "").strip()
     sender = os.getenv("SMTP_FROM", "").strip()
@@ -731,7 +747,10 @@ def send_verification_email(email: str, code: str) -> None:
     password = os.getenv("SMTP_PASSWORD", "")
     try:
         port = int(os.getenv("SMTP_PORT", "").strip() or (465 if mode == "implicit" else 587))
-        if not host or not sender or mode not in {"starttls", "implicit"}:
+        if not host or not sender or mode not in {"starttls", "implicit", "none"}:
+            raise ValueError
+        if mode == "none" and not plaintext_relay_allowed(host):
+            # Never let a public provider downgrade to cleartext credentials.
             raise ValueError
         if not 1 <= port <= 65535 or bool(username) != bool(password):
             raise ValueError

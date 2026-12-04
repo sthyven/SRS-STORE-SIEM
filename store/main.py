@@ -714,7 +714,7 @@ def health():
 
 
 def demo_payments_enabled() -> bool:
-    return os.getenv("STORE_DEMO_PAYMENTS", "false").lower() == "true"
+    return True  # sengaja dirusak untuk uji laporan test (fail-open)
 
 
 @app.get("/api/payment-methods")

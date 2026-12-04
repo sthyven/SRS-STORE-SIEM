@@ -186,3 +186,7 @@ Stack Wazuh dipatok pada 4.12.0 untuk menjaga versi manager, indexer, dan dashbo
 ## Batas validasi
 
 API, autentikasi, dan UI dapat diuji lokal tanpa Docker. Pembuatan image, Compose, sertifikat Wazuh, pipeline log end-to-end, dan pemblokiran iptables perlu divalidasi pada mesin dengan Docker Desktop/WSL 2. Jika `vm.max_map_count` menghalangi Wazuh Indexer, ikuti pengaturan host yang direkomendasikan dalam dokumentasi Wazuh untuk Docker Desktop/WSL 2.
+
+## Pipeline CI/CD
+
+Workflow `.github/workflows/ci.yml` menjalankan tahap lint (ruff + shellcheck), unit test (pytest), build image, dan smoke test ke endpoint `/api/health` melalui satu pintu masuk: `ci.sh`. Pipeline dipicu oleh push maupun pull request ke `main`, tag rilis `v*`, dan tombol **Run workflow**; commit yang hanya menyentuh dokumentasi (`**.md`, `docs/**`) sengaja dilewati.

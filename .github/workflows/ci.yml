@@ -41,13 +41,42 @@ jobs:
         - name: Lint dan unit test
           run: ./ci.sh lint test
 
-  build-smoke:
-    needs: lint-test
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Checkout kode
-        uses: actions/checkout@v7
+  image:
+      needs: lint-test
+      runs-on: ubuntu-24.04
+      timeout-minutes: 15
+      steps:
+        - name: Checkout kode
+          uses: actions/checkout@v7
 
-      - name: Build image dan smoke test
-        run: ./ci.sh build smoke
+        - name: Build image dan smoke test
+          run: ./ci.sh build smoke
+
+        - name: Tentukan tag image
+          id: meta
+          if: github.event_name == 'push'
+          uses: docker/metadata-action@v6
+          with:
+            images: docker.io/${{ vars.DOCKERHUB_USERNAME }}/sentra
+            tags: |
+              type=sha,format=short,prefix=sha-
+              type=ref,event=branch
+              type=semver,pattern={{version}}
+
+        - name: Login ke Docker Hub
+          if: github.event_name == 'push'
+          uses: docker/login-action@v4
+          with:
+            username: ${{ vars.DOCKERHUB_USERNAME }}
+            password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+        - name: Push image yang lolos smoke test
+          if: github.event_name == 'push'
+          env:
+            TAGS: ${{ steps.meta.outputs.tags }}
+          run: |
+            LOKAL="sentra:$(git rev-parse --short=7 HEAD)"
+            for t in $TAGS; do
+              docker tag "$LOKAL" "$t"
+              docker push "$t"
+            done

@@ -1,7 +1,6 @@
 """Google sign-in flow tests. Provider network calls are replaced by a stub;
 real Google verification (signature, issuer, nonce) is covered by social.exchange."""
 import os
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -115,7 +114,7 @@ class GoogleAuthTests(unittest.TestCase):
         self.exchange.assert_not_called()
 
     def test_existing_email_is_never_linked_without_google(self):
-        with self.client as client:
+        with self.client:
             pass
         registered = self.client.post("/api/auth/register", json={
             "full_name": "Local Buyer", "username": "localbuyer", "email": "buyer@example.test",

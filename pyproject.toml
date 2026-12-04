@@ -1,0 +1,10 @@
+[tool.ruff]
+target-version = "py312"
+line-length = 110
+extend-exclude = [".venv", "static", "config"]
+
+[tool.ruff.lint]
+# E4/E7/E9: kesalahan sintaks dan indentasi; F: pyflakes (import/nama tak terpakai).
+select = ["E4", "E7", "E9", "F"]
+# E402 sengaja diabaikan: berkas uji menetapkan variabel lingkungan sebelum import.
+ignore = ["E402"]

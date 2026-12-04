@@ -11,6 +11,7 @@ SUITE="${SUITE:-store}"
 PYTHON="${PYTHON:-python3}"
 VENV="${VENV:-.venv}"
 BUILT_TAG=""
+LAPORAN="${LAPORAN:-laporan-test.xml}"
 
 info() { printf '\n==> %s\n' "$*"; }
 die() { printf 'gagal: %s\n' "$*" >&2; exit 1; }
@@ -38,8 +39,10 @@ do_lint() {
 
 do_test() {
     info "Unit test: pytest pada suite $SUITE"
+    rm -f "$LAPORAN" # jangan sampai laporan lama ikut terunggah
     siapkan_env || return 1
-    "$(venv_bin)/python" -m pytest -q "$SUITE" || return 1
+    "$(venv_bin)/python" -m pytest -q --junitxml="$LAPORAN" "$SUITE" || return 1
+    printf 'laporan test: %s\n' "$LAPORAN"
 }
 
 do_build() {

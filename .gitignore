@@ -21,3 +21,4 @@ config/wazuh_dashboard/wazuh.yml
 
 # Ada Library Information
 *.ali
+laporan-test.xml

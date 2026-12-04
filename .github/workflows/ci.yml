@@ -134,3 +134,24 @@ jobs:
                     f"{s.get('skipped')} |")
           PY
           } >> "$GITHUB_STEP_SUMMARY"
+
+  promote-staging:
+    needs: image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: staging
+    env:
+      REPO: docker.io/${{ vars.DOCKERHUB_USERNAME }}/sentra
+    steps:
+      - name: Login ke Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Promosikan image ke staging tanpa build ulang
+        run: |
+          SUMBER="$REPO:sha-${GITHUB_SHA::7}"
+          docker buildx imagetools create -t "$REPO:staging" "$SUMBER"
+          docker buildx imagetools inspect "$REPO:staging"

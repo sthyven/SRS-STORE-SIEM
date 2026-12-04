@@ -19,64 +19,118 @@ concurrency:
 
 jobs:
   lint-test:
-      runs-on: ubuntu-24.04
-      timeout-minutes: 10
-      strategy:
-        fail-fast: false
-        matrix:
-          python-version: ["3.11", "3.12"]
-      steps:
-        - name: Checkout kode
-          uses: actions/checkout@v7
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - name: Checkout kode
+        uses: actions/checkout@v7
 
-        - name: Siapkan Python ${{ matrix.python-version }}
-          uses: actions/setup-python@v7
-          with:
-            python-version: ${{ matrix.python-version }}
-            cache: pip
-            cache-dependency-path: |
-              requirements.txt
-              requirements-dev.txt
+      - name: Siapkan Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
 
-        - name: Lint dan unit test
-          run: ./ci.sh lint test
+      - name: Lint dan unit test
+        run: ./ci.sh lint test
+
+      - name: Simpan laporan test
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: laporan-test-py${{ matrix.python-version }}
+          path: laporan-test.xml
+          retention-days: 7
 
   image:
-      needs: lint-test
-      runs-on: ubuntu-24.04
-      timeout-minutes: 15
-      steps:
-        - name: Checkout kode
-          uses: actions/checkout@v7
+    needs: lint-test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout kode
+        uses: actions/checkout@v7
 
-        - name: Build image dan smoke test
-          run: ./ci.sh build smoke
+      - name: Build image dan smoke test
+        run: ./ci.sh build smoke
 
-        - name: Tentukan tag image
-          id: meta
-          if: github.event_name == 'push'
-          uses: docker/metadata-action@v6
-          with:
-            images: docker.io/${{ vars.DOCKERHUB_USERNAME }}/sentra
-            tags: |
-              type=sha,format=short,prefix=sha-
-              type=ref,event=branch
-              type=semver,pattern={{version}}
+      - name: Tentukan tag image
+        id: meta
+        if: github.event_name == 'push'
+        uses: docker/metadata-action@v6
+        with:
+          images: docker.io/${{ vars.DOCKERHUB_USERNAME }}/sentra
+          tags: |
+            type=sha,format=short,prefix=sha-
+            type=ref,event=branch
+            type=semver,pattern={{version}}
 
-        - name: Login ke Docker Hub
-          if: github.event_name == 'push'
-          uses: docker/login-action@v4
-          with:
-            username: ${{ vars.DOCKERHUB_USERNAME }}
-            password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Login ke Docker Hub
+        if: github.event_name == 'push'
+        uses: docker/login-action@v4
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-        - name: Push image yang lolos smoke test
-          if: github.event_name == 'push'
-          env:
-            TAGS: ${{ steps.meta.outputs.tags }}
-          run: |
-            LOKAL="sentra:$(git rev-parse --short=7 HEAD)"
-            for t in $TAGS; do
-              docker tag "$LOKAL" "$t"
-              docker push "$t"
-            done
+      - name: Push image yang lolos smoke test
+        if: github.event_name == 'push'
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          LOKAL="sentra:$(git rev-parse --short=7 HEAD)"
+          for t in $TAGS; do
+            docker tag "$LOKAL" "$t"
+            docker push "$t"
+          done
+
+  ringkasan:
+    needs: [lint-test, image]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Unduh laporan test
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          pattern: laporan-test-*
+          path: laporan
+
+      - name: Tulis ringkasan pada halaman run
+        env:
+          HASIL_TEST: ${{ needs.lint-test.result }}
+          HASIL_IMAGE: ${{ needs.image.result }}
+        run: |
+          {
+            echo "## Ringkasan Pipeline"
+            echo ""
+            echo "Event: $GITHUB_EVENT_NAME | Ref: $GITHUB_REF_NAME"
+            echo ""
+            echo "| Job | Hasil |"
+            echo "|---|---|"
+            echo "| lint-test | $HASIL_TEST |"
+            echo "| image | $HASIL_IMAGE |"
+            echo ""
+            python3 - laporan <<'PY'
+          import glob, sys, xml.etree.ElementTree as ET
+          berkas = sorted(glob.glob(sys.argv[1] + "/*/*.xml"))
+          if not berkas:
+              print("_Tidak ada laporan test._")
+          else:
+              print("| Laporan | Test | Gagal | Error | Dilewati |")
+              print("|---|---:|---:|---:|---:|")
+          for f in berkas:
+              root = ET.parse(f).getroot()
+              s = root.find("testsuite")
+              s = root if s is None else s
+              print(f"| {f.split('/')[-2]} | {s.get('tests')} | "
+                    f"{s.get('failures')} | {s.get('errors')} | "
+                    f"{s.get('skipped')} |")
+          PY
+          } >> "$GITHUB_STEP_SUMMARY"

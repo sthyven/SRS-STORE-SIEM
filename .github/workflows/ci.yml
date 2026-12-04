@@ -134,6 +134,8 @@ jobs:
                     f"{s.get('skipped')} |")
           PY
           } >> "$GITHUB_STEP_SUMMARY"
+          echo "--- isi GITHUB_STEP_SUMMARY ---"
+          cat "$GITHUB_STEP_SUMMARY"
 
   promote-staging:
     needs: image

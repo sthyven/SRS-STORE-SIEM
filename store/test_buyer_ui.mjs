@@ -233,10 +233,20 @@ test('auth modal offers Google, explains missing email delivery and animates the
   check(get('.brand-mark img'), 'Brand emblem missing');
 }));
 
-test('mobile lens dock reaches cart, catalogue and account', {skip: !chrome}, () => runBrowser(false, async () => {
-  const dock = get('.lens-dock');
-  check(dock && getComputedStyle(dock).display !== 'none', 'Lens dock hidden on mobile');
-  get('[data-lens-cart]').click();
+test('radial navigation fans out and reaches cart, catalogue and account', {skip: !chrome}, () => runBrowser(false, async () => {
+  const nav = get('#radialNav');
+  const hub = get('#radialHub');
+  check(nav && getComputedStyle(nav).display !== 'none', 'Radial navigation hidden on mobile');
+  check(hub.getAttribute('aria-expanded') === 'false', 'Hub should start collapsed');
+  hub.click();
+  await until(() => hub.getAttribute('aria-expanded') === 'true', 'Hub did not open');
+  const cart = get('.radial-items [data-lens-cart]');
+  check(cart.getClientRects().length, 'Radial items are not laid out');
+  const dx = parseFloat(cart.style.getPropertyValue('--x'));
+  const dy = parseFloat(cart.style.getPropertyValue('--y'));
+  check(Number.isFinite(dx) && Number.isFinite(dy) && Math.hypot(dx, dy) > 80, 'Arc radius not applied');
+  cart.click();
+  await until(() => hub.getAttribute('aria-expanded') === 'false', 'Selecting an item should close the arc');
   await until(() => get('[data-overlay="cart"]'), 'Cart did not open from the dock');
   get('[data-close-modal]').click();
   await until(() => !get('[data-overlay="cart"]'), 'Cart did not close');
@@ -289,7 +299,9 @@ test('hero rotates and picks up new products independently of catalogue search',
 }));
 
 test('courier can reach the work queue from mobile navigation', {skip: !chrome}, () => runBrowser(false, async () => {
-  const workLink = get('.lens-dock .courier-only[data-view="work"]');
+  get('#radialHub').click();
+  await until(() => get('#radialHub').getAttribute('aria-expanded') === 'true', 'Radial menu did not open');
+  const workLink = get('.radial-nav .courier-only[data-view="work"]');
   check(workLink.getClientRects().length, 'Courier navigation is not visible on mobile');
   workLink.click();
   await until(() => get('#workList').textContent.includes('Belum ada pesanan'));
@@ -308,4 +320,14 @@ test('empty cart offers a route to the catalogue and Escape restores focus', {sk
   cart.click();
   (await until(() => get('[data-browse-catalog]'))).click();
   check(document.activeElement === get('#catalogTitle'), 'Keep shopping did not focus the catalogue');
+}));
+
+test('boot splash clears itself and Escape closes the radial menu', {skip: !chrome}, () => runBrowser(false, async () => {
+  await until(() => !get('#boot') || get('#boot').classList.contains('gone'), 'Boot splash never dismissed');
+  const hub = get('#radialHub');
+  hub.click();
+  await until(() => hub.getAttribute('aria-expanded') === 'true', 'Radial menu did not open');
+  document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
+  await until(() => hub.getAttribute('aria-expanded') === 'false', 'Escape did not close the radial menu');
+  check(document.activeElement === hub, 'Focus not returned to the hub');
 }));

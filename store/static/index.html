@@ -275,6 +275,16 @@
   <link rel="icon" href="/static/umbrella-mark.png" type="image/png">
 </head>
 <body>
+  <div id="boot" class="boot">
+    <svg class="boot-mark" viewBox="-1.16 -1.16 2.32 2.32" aria-hidden="true">
+      <g class="boot-wedges"><path class="boot-wedge" style="animation-delay:0.00s" transform="rotate(0)" d="M0 0 L1 0 A1 1 0 0 1 0.707107 0.707107 Z" fill="#c4122e" stroke="#1b0509" stroke-width="0.03"/><path class="boot-wedge" style="animation-delay:0.09s" transform="rotate(45)" d="M0 0 L1 0 A1 1 0 0 1 0.707107 0.707107 Z" fill="#f7ecee" stroke="#1b0509" stroke-width="0.03"/><path class="boot-wedge" style="animation-delay:0.18s" transform="rotate(90)" d="M0 0 L1 0 A1 1 0 0 1 0.707107 0.707107 Z" fill="#c4122e" stroke="#1b0509" stroke-width="0.03"/><path class="boot-wedge" style="animation-delay:0.27s" transform="rotate(135)" d="M0 0 L1 0 A1 1 0 0 1 0.707107 0.707107 Z" fill="#f7ecee" stroke="#1b0509" stroke-width="0.03"/><path class="boot-wedge" style="animation-delay:0.36s" transform="rotate(180)" d="M0 0 L1 0 A1 1 0 0 1 0.707107 0.707107 Z" fill="#c4122e" stroke="#1b0509" stroke-width="0.03"/><path class="boot-wedge" style="animation-delay:0.45s" transform="rotate(225)" d="M0 0 L1 0 A1 1 0 0 1 0.707107 0.707107 Z" fill="#f7ecee" stroke="#1b0509" stroke-width="0.03"/><path class="boot-wedge" style="animation-delay:0.54s" transform="rotate(270)" d="M0 0 L1 0 A1 1 0 0 1 0.707107 0.707107 Z" fill="#c4122e" stroke="#1b0509" stroke-width="0.03"/><path class="boot-wedge" style="animation-delay:0.63s" transform="rotate(315)" d="M0 0 L1 0 A1 1 0 0 1 0.707107 0.707107 Z" fill="#f7ecee" stroke="#1b0509" stroke-width="0.03"/></g>
+      <circle class="boot-hub" cx="0" cy="0" r="0.13" fill="#1b0509"/>
+      <circle class="boot-ring" cx="0" cy="0" r="1.07" fill="none" stroke="#ff4a63" stroke-width="0.02"/>
+    </svg>
+    <p class="boot-title">UMBRELLA <span>STORE</span></p>
+    <p class="boot-status" id="bootStatus" role="status">Menyiapkan sistem…</p>
+    <p class="boot-hint">Klik atau tekan tombol apa pun untuk melewati</p>
+  </div>
   <a class="skip-link" href="#storeMain">Lewati ke konten</a>
   <header class="header">
     <div class="wrap header-inner">
@@ -308,6 +318,7 @@
           <div class="hero-note">EST. 2024 &nbsp; / &nbsp; SELECTED FOR YOUR DESK</div>
         </div>
         <div class="hero-art" id="heroCarousel" role="region" aria-label="Produk terbaru">
+          <div class="hero-3d" data-hero-3d aria-hidden="true"></div>
           <div class="hero-slide">
             <img id="heroImage" src="/static/placeholder.svg" alt="" width="400" height="260">
             <div class="hero-slide-label"><strong id="heroName">Produk terbaru</strong><span id="heroCount"></span></div>
@@ -424,18 +435,26 @@
 
   <footer class="footer"><div class="wrap footer-inner"><span>© 2026 UMBRELLA STORE · Perlengkapan untuk rutinitas yang terlindungi.</span><span>Checkout aman · Pembayaran terverifikasi</span></div></footer>
 
-  <nav class="lens-dock" aria-label="Navigasi bawah">
-    <button type="button" data-view="home" aria-current="page"><span aria-hidden="true">⌂</span>Toko</button>
-    <button type="button" data-lens-catalog><span aria-hidden="true">⌕</span>Katalog</button>
-    <button type="button" data-lens-cart><span aria-hidden="true">▱</span>Tas</button>
-    <button type="button" data-lens-account><span aria-hidden="true">◎</span>Akun</button>
-    <button type="button" class="customer-only hidden" data-view="orders"><span aria-hidden="true">≡</span>Pesanan</button>
-    <button type="button" class="seller-only hidden" data-view="work"><span aria-hidden="true">≡</span>Kerja</button>
-    <button type="button" class="courier-only hidden" data-view="work"><span aria-hidden="true">≡</span>Kirim</button>
-    <button type="button" class="admin-only hidden" data-view="admin"><span aria-hidden="true">◇</span>Admin</button>
+  <nav class="radial-nav" id="radialNav" aria-label="Navigasi utama">
+    <button class="radial-hub" id="radialHub" type="button" aria-expanded="false" aria-controls="radialItems" aria-label="Buka menu navigasi">
+      <span class="radial-hub-glyph" aria-hidden="true"></span>
+      <img src="/static/umbrella-mark.png" alt="" width="30" height="30">
+    </button>
+    <div class="radial-items" id="radialItems">
+      <button type="button" data-view="home" aria-current="page"><span class="radial-ico" aria-hidden="true">⌂</span><span class="radial-label">Toko</span></button>
+      <button type="button" data-lens-catalog><span class="radial-ico" aria-hidden="true">⌕</span><span class="radial-label">Katalog</span></button>
+      <button type="button" data-lens-cart><span class="radial-ico" aria-hidden="true">▱</span><span class="radial-label">Tas</span></button>
+      <button type="button" data-lens-account><span class="radial-ico" aria-hidden="true">◎</span><span class="radial-label">Akun</span></button>
+      <button type="button" class="customer-only hidden" data-view="orders"><span class="radial-ico" aria-hidden="true">≡</span><span class="radial-label">Pesanan</span></button>
+      <button type="button" class="seller-only hidden" data-view="work"><span class="radial-ico" aria-hidden="true">≡</span><span class="radial-label">Kerja</span></button>
+      <button type="button" class="courier-only hidden" data-view="work"><span class="radial-ico" aria-hidden="true">≡</span><span class="radial-label">Kirim</span></button>
+      <button type="button" class="admin-only hidden" data-view="admin"><span class="radial-ico" aria-hidden="true">◇</span><span class="radial-label">Admin</span></button>
+      <a class="radial-item admin-only hidden" href="http://127.0.0.1:8000" target="_blank" rel="noopener"><span class="radial-ico" aria-hidden="true">◈</span><span class="radial-label">SIEM</span></a>
+    </div>
   </nav>
   <div id="modalRoot"></div>
   <div id="toastRegion" class="toast-region" aria-live="polite"></div>
+  <script type="module" src="/static/hero3d.js"></script>
   <script>
     const state = { token: null, refreshToken: null, sessionVersion: 0, user: null, products: [], cart: [], currentProduct: null, adminUsers: [] };
     const $ = (selector, root = document) => root.querySelector(selector);
@@ -575,7 +594,7 @@
       window.scrollTo({ top: 0, behavior: 'smooth' });
       if (name === 'orders') loadOrders();
       if (name === 'work') loadWorkOrders();
-      $$('.main-nav [data-view], .lens-dock [data-view]').forEach(link => {
+      $$('.main-nav [data-view], .radial-nav [data-view]').forEach(link => {
         if (link.dataset.view === name) link.setAttribute('aria-current', 'page');
         else link.removeAttribute('aria-current');
       });
@@ -1541,6 +1560,55 @@
       initializeHero();
       await loadProducts();
     }
+    const radial = { nav: $('#radialNav'), hub: $('#radialHub'), items: $('#radialItems') };
+    const radialReduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+    function radialButtons() {
+      return $$('.radial-items > :not(.hidden)', radial.items);
+    }
+
+    function layoutRadial() {
+      const buttons = radialButtons();
+      const count = buttons.length;
+      const mobile = innerWidth <= 620;
+      // Keep every chord wider than the item so the arc never collapses into a stack.
+      const radius = mobile ? (count > 4 ? 150 : 118) : 96;
+      const step = count > 1
+        ? (mobile ? -Math.min(31, 92 / (count - 1)) : Math.min(30, 150 / (count - 1)))
+        : 0;
+      const start = mobile ? -8 : -(step * (count - 1)) / 2;
+      buttons.forEach((button, index) => {
+        const angle = ((start + index * step) * Math.PI) / 180;
+        const x = Math.max(mobile ? -8 : -Infinity, Math.cos(angle) * radius);
+        button.style.setProperty('--x', `${x.toFixed(1)}px`);
+        button.style.setProperty('--y', `${(Math.sin(angle) * radius).toFixed(1)}px`);
+        button.style.setProperty('--delay', `${index * 26}ms`);
+        button.tabIndex = radial.open ? 0 : -1;
+      });
+    }
+
+    function setRadial(open, focusFirst = false) {
+      radial.open = open;
+      radial.hub.setAttribute('aria-expanded', String(open));
+      radial.hub.setAttribute('aria-label', open ? 'Tutup menu navigasi' : 'Buka menu navigasi');
+      radial.nav.classList.toggle('open', open);
+      radial.nav.dataset.open = String(open);
+      layoutRadial();
+      if (open && focusFirst) radialButtons()[0]?.focus();
+    }
+
+    function initializeRadial() {
+      radial.open = false;
+      setRadial(false);
+      radial.hub.addEventListener('click', () => setRadial(!radial.open, radial.open));
+      radial.items.addEventListener('click', () => setRadial(false));
+      document.addEventListener('click', (event) => {
+        if (radial.open && !radial.nav.contains(event.target)) setRadial(false);
+      });
+      document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && radial.open) { setRadial(false); radial.hub.focus(); } });
+      window.addEventListener('resize', layoutRadial, { passive: true });
+    }
+
     function initializeWeather() {
       const hero = $('.hero');
       const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -1575,7 +1643,23 @@
         if (state.user.role === 'customer') await refreshCart().catch(() => {});
       } catch { openAuth(); $('#authNotice').textContent = 'Masuk lewat Google belum berhasil. Coba lagi atau gunakan akun toko.'; }
     }
+    (function boot() {
+      const overlay = $('#boot');
+      const status = $('#bootStatus');
+      const done = () => {
+        if (!overlay.isConnected || overlay.classList.contains('gone')) return;
+        overlay.classList.add('gone');
+        overlay.setAttribute('aria-hidden', 'true');
+        setTimeout(() => overlay.remove(), 700);
+      };
+      const steps = ['Memuat katalog…', 'Menyiapkan keamanan…', 'Umbrella Store siap'];
+      steps.forEach((text, index) => setTimeout(() => { if (status) status.textContent = text; }, 420 + index * 430));
+      if (radialReduced.matches) { setTimeout(done, 260); return; }
+      const timer = setTimeout(done, 1900);
+      ['pointerdown', 'keydown', 'touchstart'].forEach((type) => addEventListener(type, () => { clearTimeout(timer); done(); }, { once: true, passive: true }));
+    })();
     initializeWeather();
+    initializeRadial();
     initialize().then(restoreSocialSession);
   </script>
 </body>

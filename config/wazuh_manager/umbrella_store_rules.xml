@@ -72,4 +72,30 @@
     <description>Umbrella Store: status akun diubah oleh $(username).</description>
     <group>account_admin,</group>
   </rule>
+
+  <!-- Rate-limit and session-integrity signals: higher on the Pyramid of Pain than an IP. -->
+  <rule id="100311" level="7">
+    <field name="event">^login_throttled$</field>
+    <description>Umbrella Store: percobaan masuk dibatasi untuk $(username) selama $(retry_after) detik.</description>
+    <mitre><id>T1110</id></mitre>
+    <group>authentication,</group>
+  </rule>
+
+  <rule id="100312" level="10">
+    <field name="event">^session_device_mismatch$</field>
+    <description>Umbrella Store: token sesi $(username) dipakai dari perangkat berbeda; sesi dicabut.</description>
+    <mitre><id>T1539</id><id>T1078</id></mitre>
+    <group>authentication,</group>
+  </rule>
+
+  <!-- Distributed guessing: same username from several source IPs. Correlating on identity,
+       not on IP, is what survives rotation. -->
+  <rule id="100313" level="12" frequency="3" timeframe="300">
+    <if_matched_sid>100300</if_matched_sid>
+    <same_field>username</same_field>
+    <different_srcip/>
+    <description>Umbrella Store: tebak password terdistribusi untuk $(username) dari beberapa IP.</description>
+    <mitre><id>T1110.004</id><id>T1110.003</id></mitre>
+    <group>authentication,</group>
+  </rule>
 </group>

@@ -1,4 +1,5 @@
 import io
+import logging
 import os
 import tempfile
 import unittest
@@ -42,6 +43,15 @@ class StoreApiTests(unittest.TestCase):
         shop.PROOF_MEDIA_DIR = root / "private" / "payment-proofs"
         shop.PRODUCT_MEDIA_DIR.mkdir(parents=True)
         shop.PROOF_MEDIA_DIR.mkdir(parents=True)
+        # Other test modules may have detached the shared file handler, so capture
+        # this module's events in its own log file.
+        self.log_path = root / "store-security.log"
+        handler = logging.FileHandler(self.log_path, encoding="utf-8")
+        handler.setFormatter(logging.Formatter("%(message)s"))
+        shop.store_logger.addHandler(handler)
+        shop.store_logger.setLevel(logging.INFO)
+        self.addCleanup(handler.close)
+        self.addCleanup(shop.store_logger.removeHandler, handler)
         self.client = TestClient(shop.app)
         self.client.__enter__()
         response = self.client.post(
@@ -53,7 +63,14 @@ class StoreApiTests(unittest.TestCase):
 
     def tearDown(self):
         self.client.__exit__(None, None, None)
+        # Windows keeps the log file locked while a handler holds it open.
+        for handler in list(shop.store_logger.handlers):
+            handler.close()
+            shop.store_logger.removeHandler(handler)
         self.temp.cleanup()
+
+    def read_security_log(self):
+        return self.log_path.read_text(encoding="utf-8") if self.log_path.exists() else ""
 
     def create_customer(self, suffix="1"):
         username = f"customer{suffix}"
@@ -666,6 +683,89 @@ class StoreApiTests(unittest.TestCase):
             json={"rating": 5, "comment": "Pesanan diterima dengan baik."},
         )
         self.assertEqual(review.status_code, 201, review.text)
+
+    def test_security_headers_add_csp_and_frame_protection(self):
+        response = self.client.get("/")
+        csp = response.headers.get("content-security-policy")
+        self.assertTrue(csp, "CSP missing")
+        for directive in ("default-src 'self'", "frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'"):
+            self.assertIn(directive, csp)
+        self.assertEqual(response.headers.get("referrer-policy"), "no-referrer")
+
+    def test_session_is_bound_to_the_device_that_created_it(self):
+        session, username = self.create_customer("device")
+        headers = {"Authorization": f"Bearer {session['access_token']}"}
+        refresh_headers = {"Authorization": f"Bearer {session['refresh_token']}"}
+        self.assertEqual(self.client.get("/api/auth/me", headers=headers).status_code, 200)
+
+        stolen = dict(headers)
+        stolen["User-Agent"] = "attacker-script/1.0"
+        response = self.client.get("/api/auth/me", headers=stolen)
+        self.assertEqual(response.status_code, 401, response.text)
+
+        # The mismatch revokes the session outright; the original token is dead too.
+        self.assertEqual(self.client.get("/api/auth/me", headers=headers).status_code, 401)
+        self.assertEqual(self.client.post("/api/auth/refresh", headers=refresh_headers).status_code, 401)
+        self.assertIn("session_device_mismatch", self.read_security_log())
+
+    def test_throttle_follows_the_identity_not_just_the_ip(self):
+        # A rotating attacker changes IP/user agent but not the target username.
+        status = None
+        for attempt in range(10):
+            response = self.client.post(
+                "/api/auth/login",
+                headers={"User-Agent": f"proxy-{attempt}/1.0"},
+                json={"username": "ghost_account", "password": "WrongPass123!"},
+            )
+            status = response.status_code
+            self.assertIn(status, (401, 429))
+            if status == 429:
+                break
+        self.assertEqual(status, 429, "identity throttle never engaged across rotating devices")
+        blocked = response
+        self.assertTrue(int(blocked.headers.get("retry-after", "0")) > 0)
+        # Escalation is recorded for SIEM correlation.
+        self.assertIn("login_throttled", self.read_security_log())
+        # Another identity is untouched, so a shared gateway is not collateral damage.
+        other = self.client.post(
+            "/api/auth/login",
+            headers={"User-Agent": "proxy-9/1.0"},
+            json={"username": "someone_else", "password": "WrongPass123!"},
+        )
+        self.assertEqual(other.status_code, 401)
+
+    def test_throttle_escalates_and_clears_on_success(self):
+        for round_index in range(2):
+            for attempt in range(9):
+                self.client.post(
+                    "/api/auth/login",
+                    json={"username": "escalate", "password": "WrongPass123!"},
+                )
+            blocked = self.client.post("/api/auth/login", json={"username": "escalate", "password": "WrongPass123!"})
+            self.assertEqual(blocked.status_code, 429)
+            retry_after = int(blocked.headers.get("retry-after", "0"))
+            if round_index == 0:
+                self.assertLessEqual(retry_after, 60)
+                with shop.get_db() as conn:
+                    conn.execute("UPDATE store_throttle SET blocked_until = NULL")
+            else:
+                self.assertGreater(retry_after, 60)
+
+        # Registering and signing in clears the counters.
+        sent = self.client.post("/api/auth/email-code", json={"email": "escalate@example.test"})
+        self.assertEqual(sent.status_code, 200, sent.text)
+        code = self.mock_email.call_args.args[1]
+        created = self.client.post("/api/auth/register", json={
+            "full_name": "Escalate Buyer", "username": "escalate", "email": "escalate@example.test",
+            "password": "GoodPass123!", "email_code": code,
+        })
+        self.assertEqual(created.status_code, 201, created.text)
+        with shop.get_db() as conn:
+            conn.execute("UPDATE store_throttle SET blocked_until = NULL")
+        self.assertEqual(self.client.post("/api/auth/login", json={"username": "escalate", "password": "GoodPass123!"}).status_code, 200)
+        with shop.get_db() as conn:
+            row = conn.execute("SELECT COUNT(*) FROM store_throttle WHERE key = 'user:escalate'").fetchone()[0]
+        self.assertEqual(row, 0, "successful login should clear throttle state")
 
     def test_profile_photo_is_private_and_can_be_replaced_or_deleted(self):
         from io import BytesIO

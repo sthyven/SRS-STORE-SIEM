@@ -119,6 +119,30 @@ Store menulis JSON satu baris per event ke `/store-data/store-security.log`. Vol
 
 Aturan toko berada di `config/wazuh_manager/umbrella_store_rules.xml` dan dipasang terpisah dari `local_rules.xml`. Wazuh memakai regex sederhana untuk `<field>`, jadi setiap event punya rule sendiri dengan pola yang di-anchor (`^event$`) alih-alih alternasi. Aturan toko **tidak** dimasukkan ke grup `lab_auto_block`. Memblokir IP karena salah password akan membuat satu orang melumpuhkan jaringan bersama, jadi event toko hanya memicu alert. Eskalasi otomatis tetap hanya untuk rule Nginx 403 (`100101`). `store/test_siem.py` menjaga kontrak ini: log harus JSON dengan `event`/`timestamp`, pola rule harus ter-anchor, dan tidak ada rule toko yang menyentuh `lab_auto_block`.
 
+## Tampilan Umbrella
+
+- **Boot splash**: lambang payung tersusun dari delapan wedge sebelum antarmuka muncul; klik/tombol apa pun melewatinya, dan `prefers-reduced-motion` mempersingkatnya.
+- **Radial navigation**: hub bulat di kiri (desktop) atau kiri-bawah (mobile). Item menyebar pada busur dengan radius dan jarak sudut yang dihitung ulang saat jumlah item atau lebar layar berubah, sehingga tidak pernah menumpuk. Di desktop ada gutter 114px supaya busur tidak menutupi konten.
+- **Hero 3D**: `store/static/hero3d.js` merender lambang tiga dimensi dengan three.js yang di-vendor di `store/static/vendor/` (tanpa CDN saat runtime). Tanpa WebGL, gambar statis tetap tampil.
+- **Animasi teks**: judul hero memakai isi gradasi "liquid" yang naik-turun; mati otomatis saat reduced-motion.
+
+## Keamanan berlapis (Pyramid of Pain)
+
+Memblokir IP hanya bertahan sampai penyerang berganti alamat. Karena itu penahanan utama di app memakai identitas, bukan IP:
+
+| Lapisan | Perilaku |
+|---|---|
+| Per akun | 5 password salah → akun dikunci 15 menit (423) |
+| Per identitas + perangkat | `store_throttle`: eskalasi 60s → 5m → 15m → 1jam setelah 8 kegagalan, dihitung dari `user:<nama>` dan `dev:<fingerprint>`. Berganti IP atau user-agent tidak mereset hitungan |
+| Per sesi | `store_sessions.device_key` mengikat token ke perangkat pembuatnya. Token yang dipakai dari perangkat lain langsung mencabut sesi (401) dan dicatat `session_device_mismatch` |
+| Artefak web | CSP (`default-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`), `nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, dan HTML `no-cache` agar build baru tidak tertahan cache |
+
+Event baru muncul di SIEM sebagai rule **100311** (`login_throttled`), **100312** (`session_device_mismatch`), dan **100313** (tebak password terdistribusi: username sama dari ≥3 IP dalam 5 menit). Aturan toko tetap **tidak** masuk `lab_auto_block`; blokir IP otomatis hanya untuk 403 Nginx.
+
+## Tema SIEM
+
+Konsol SIEM memakai palet hitam-merah yang sama dengan toko (status "connected" memakai teal agar tetap terbaca sebagai sehat). Wazuh dashboard di-set `dark mode` lewat `config/wazuh_dashboard/opensearch_dashboards.yml`; perubahan itu berlaku setelah `docker compose up -d --force-recreate wazuh.dashboard`. Setelah mengubah rule, jalankan `docker compose restart wazuh.manager` lalu periksa `docker compose exec wazuh.manager grep -i "error.*1220" /var/ossec/logs/ossec.log`.
+
 ## Pengujian
 
 ```powershell

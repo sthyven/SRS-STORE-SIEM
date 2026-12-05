@@ -225,6 +225,9 @@ SEED_PRODUCTS = (
 
 def init_db() -> None:
     with get_db() as conn:
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(store_sessions)")}
+        if columns and "device_key" not in columns:
+            conn.execute("ALTER TABLE store_sessions ADD COLUMN device_key TEXT")
         conn.executescript("""
             CREATE TABLE IF NOT EXISTS store_email_codes (
                 email TEXT PRIMARY KEY,
@@ -245,6 +248,13 @@ def init_db() -> None:
                 locked_until TEXT,
                 created_at TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS store_throttle (
+                key TEXT PRIMARY KEY,
+                failures INTEGER NOT NULL DEFAULT 0,
+                window_start TEXT NOT NULL,
+                blocked_until TEXT,
+                strikes INTEGER NOT NULL DEFAULT 0
+            );
             CREATE TABLE IF NOT EXISTS store_user_avatars (
                 user_id INTEGER PRIMARY KEY REFERENCES store_users(id) ON DELETE CASCADE,
                 image BLOB NOT NULL
@@ -263,7 +273,8 @@ def init_db() -> None:
                 session_id TEXT PRIMARY KEY,
                 user_id INTEGER NOT NULL REFERENCES store_users(id) ON DELETE CASCADE,
                 expires_at TEXT NOT NULL,
-                revoked_at TEXT
+                revoked_at TEXT,
+                device_key TEXT
             );
             CREATE TABLE IF NOT EXISTS store_products (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -499,6 +510,10 @@ def init_db() -> None:
 
 
 def log_store_event(event: str, **fields: Any) -> None:
+    # `srcip` mirrors `ip` so Wazuh can correlate across distinct sources
+    # (different_srcip) and display the source in its own UI.
+    if "ip" in fields and "srcip" not in fields:
+        fields["srcip"] = fields["ip"]
     record = {"timestamp": utc_now(), "event": event, **fields}
     store_logger.info(json.dumps(record, ensure_ascii=True, separators=(",", ":")))
 
@@ -523,13 +538,78 @@ def issue_access(user: dict[str, Any], session_id: str) -> str:
     return issue_token(user["id"], user["role"], session_id, "access", timedelta(minutes=ACCESS_TOKEN_MINUTES))
 
 
-def make_session(user: dict[str, Any]) -> dict[str, str]:
+THROTTLE_STEPS = (60, 300, 900, 3600)  # 1m, 5m, 15m, 1h — enforced per identity/device.
+THROTTLE_WINDOW_SECONDS = 900
+THROTTLE_STRIKE_EVERY = 8
+
+
+def device_key(request: Request) -> str:
+    """Stable-ish client key: an IP block is cheap to rotate, the device fingerprint is not."""
+    signal = f"{request.headers.get('user-agent', '')[:256]}\0{request.headers.get('accept-language', '')[:64]}"
+    return hashlib.sha256(signal.encode()).hexdigest()[:16]
+
+
+def throttle_keys(request: Request, username: str) -> tuple[str, ...]:
+    return (f"user:{username.strip().lower()}", f"dev:{device_key(request)}")
+
+
+def throttle_retry_after(conn: sqlite3.Connection, keys: tuple[str, ...]) -> int:
+    now = datetime.now(timezone.utc)
+    rows = conn.execute(
+        f"SELECT blocked_until FROM store_throttle WHERE key IN ({','.join('?' * len(keys))})", keys
+    ).fetchall()
+    remaining = 0
+    for row in rows:
+        if not row["blocked_until"]:
+            continue
+        until = datetime.fromisoformat(row["blocked_until"])
+        if until.tzinfo is None:
+            until = until.replace(tzinfo=timezone.utc)
+        remaining = max(remaining, int((until - now).total_seconds()))
+    return remaining
+
+
+def record_throttle_failure(conn: sqlite3.Connection, keys: tuple[str, ...]) -> int:
+    """Escalate per key; returns the longest block in seconds (0 when not blocked)."""
+    now = datetime.now(timezone.utc)
+    longest = 0
+    for key in keys:
+        row = conn.execute(
+            "SELECT failures, window_start, strikes FROM store_throttle WHERE key = ?", (key,)
+        ).fetchone()
+        window_start = datetime.fromisoformat(row["window_start"]) if row else now
+        if window_start.tzinfo is None:
+            window_start = window_start.replace(tzinfo=timezone.utc)
+        failures = (row["failures"] if row and (now - window_start).total_seconds() <= THROTTLE_WINDOW_SECONDS else 0) + 1
+        strikes = row["strikes"] if row else 0
+        blocked_until = None
+        if failures % THROTTLE_STRIKE_EVERY == 0:
+            strikes += 1
+            seconds = THROTTLE_STEPS[min(strikes - 1, len(THROTTLE_STEPS) - 1)]
+            blocked_until = (now + timedelta(seconds=seconds)).isoformat()
+            longest = max(longest, seconds)
+        conn.execute(
+            """INSERT INTO store_throttle (key, failures, window_start, blocked_until, strikes)
+               VALUES (?, ?, ?, ?, ?)
+               ON CONFLICT(key) DO UPDATE SET failures = excluded.failures, window_start = excluded.window_start,
+                 blocked_until = COALESCE(excluded.blocked_until, store_throttle.blocked_until),
+                 strikes = excluded.strikes""",
+            (key, failures, (window_start if failures > 1 else now).isoformat(), blocked_until, strikes),
+        )
+    return longest
+
+
+def clear_throttle(conn: sqlite3.Connection, keys: tuple[str, ...]) -> None:
+    conn.executemany("DELETE FROM store_throttle WHERE key = ?", [(key,) for key in keys])
+
+
+def make_session(user: dict[str, Any], device: str = "") -> dict[str, str]:
     session_id = secrets.token_urlsafe(32)
     expires = datetime.now(timezone.utc) + timedelta(days=REFRESH_TOKEN_DAYS)
     with get_db() as conn:
         conn.execute(
-            "INSERT INTO store_sessions (session_id, user_id, expires_at) VALUES (?, ?, ?)",
-            (session_id, user["id"], expires.isoformat()),
+            "INSERT INTO store_sessions (session_id, user_id, expires_at, device_key) VALUES (?, ?, ?, ?)",
+            (session_id, user["id"], expires.isoformat(), device),
         )
     return {
         "access_token": issue_token(user["id"], user["role"], session_id, "access", timedelta(minutes=ACCESS_TOKEN_MINUTES)),
@@ -557,17 +637,30 @@ def bearer_token(request: Request) -> str:
 
 def get_current_user(request: Request) -> dict[str, Any]:
     claims = decode_token(bearer_token(request), "access")
+    current_device = device_key(request)
     with get_db() as conn:
         row = conn.execute(
-            """SELECT u.id, u.full_name, u.username, u.email, u.role, u.active
+            """SELECT u.id, u.full_name, u.username, u.email, u.role, u.active, s.device_key
                FROM store_users u JOIN store_sessions s ON s.user_id = u.id
                WHERE u.id = ? AND s.session_id = ? AND s.revoked_at IS NULL
                  AND s.expires_at > ?""",
             (claims.get("sub"), claims["sid"], utc_now()),
         ).fetchone()
+        mismatch = row is not None and row["device_key"] and not hmac.compare_digest(row["device_key"], current_device)
+        if row is not None and not row["device_key"]:
+            conn.execute("UPDATE store_sessions SET device_key = ? WHERE session_id = ?", (current_device, claims["sid"]))
+        if mismatch:
+            # Commit the revocation in this transaction, then reject outside it: raising here
+            # would roll the revocation back with the request.
+            conn.execute("UPDATE store_sessions SET revoked_at = ? WHERE session_id = ?", (utc_now(), claims["sid"]))
+            log_store_event("session_device_mismatch", username=row["username"], ip=client_ip(request))
+    if mismatch:
+        raise HTTPException(status_code=401, detail="Sesi tidak valid untuk perangkat ini. Silakan masuk lagi.")
     if row is None or not row["active"]:
         raise HTTPException(status_code=401, detail="Akun tidak aktif atau sesi sudah berakhir.")
-    return dict(row)
+    user = dict(row)
+    user.pop("device_key", None)
+    return user
 
 
 def require_customer(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
@@ -698,8 +791,16 @@ async def store_response_headers(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data: blob: https:; connect-src 'self'; font-src 'self' data:; "
+        "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    )
+    response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
     if request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"
+    elif response.headers.get("content-type", "").startswith("text/html"):
+        response.headers["Cache-Control"] = "no-cache"
     return response
 
 
@@ -914,7 +1015,7 @@ def google_session(request: Request, response: Response):
         raise HTTPException(401, "Sesi Google tidak tersedia.")
     user = dict(row)
     log_store_event("login_success", provider="google")
-    return {**make_session(user), "user": user}
+    return {**make_session(user, device_key(request)), "user": user}
 
 
 @app.post("/api/auth/email-code")
@@ -986,13 +1087,29 @@ def register(data: RegisterInput, request: Request):
 
 @app.post("/api/auth/login")
 def login(data: LoginInput, request: Request):
+    # Identity-first containment: rotating IPs or user agents must not reset the counter.
+    keys = throttle_keys(request, data.username)
+    with get_db() as conn:
+        retry_after = throttle_retry_after(conn, keys)
+    if retry_after:
+        log_store_event("login_throttled", username=data.username.strip(), ip=client_ip(request),
+                        retry_after=retry_after, scope="identity_or_device")
+        raise HTTPException(status_code=429, detail="Terlalu banyak percobaan. Coba lagi nanti.",
+                            headers={"Retry-After": str(retry_after)})
     with get_db() as conn:
         user = conn.execute(
             "SELECT id, full_name, username, email, password_hash, role, active FROM store_users WHERE username = ?",
             (data.username.strip(),),
         ).fetchone()
     if user is None:
-        log_store_event("login_failed", username=data.username.strip(), ip=client_ip(request))
+        with get_db() as conn:
+            blocked = record_throttle_failure(conn, keys)
+        log_store_event("login_failed", username=data.username.strip(), ip=client_ip(request), unknown=True)
+        if blocked:
+            log_store_event("login_throttled", username=data.username.strip(), ip=client_ip(request),
+                            retry_after=blocked, scope="identity_or_device")
+            raise HTTPException(status_code=429, detail="Terlalu banyak percobaan. Coba lagi nanti.",
+                                headers={"Retry-After": str(blocked)})
         raise HTTPException(status_code=401, detail="Username atau password salah.")
     with get_db() as conn:
         account = conn.execute(
@@ -1026,6 +1143,12 @@ def login(data: LoginInput, request: Request):
                 "UPDATE store_users SET failed_login_attempts = ?, locked_until = ? WHERE id = ?",
                 (attempts, lock_value, user["id"]),
             )
+            blocked = record_throttle_failure(conn, keys)
+        if blocked:
+            log_store_event("login_throttled", username=user["username"], ip=client_ip(request),
+                            retry_after=blocked, scope="identity_or_device")
+            raise HTTPException(status_code=429, detail="Terlalu banyak percobaan. Coba lagi nanti.",
+                                headers={"Retry-After": str(blocked)})
         log_store_event(
             "login_failed",
             username=data.username.strip(),
@@ -1043,8 +1166,9 @@ def login(data: LoginInput, request: Request):
             "UPDATE store_users SET failed_login_attempts = 0, locked_until = NULL WHERE id = ?",
             (user["id"],),
         )
+        clear_throttle(conn, keys)
     user_data = {key: user[key] for key in ("id", "full_name", "username", "email", "role")}
-    session = make_session(user_data)
+    session = make_session(user_data, device_key(request))
     log_store_event(
         "login_success",
         username=user["username"],
@@ -1059,7 +1183,7 @@ def refresh(request: Request):
     claims = decode_token(bearer_token(request), "refresh")
     with get_db() as conn:
         row = conn.execute(
-            """SELECT u.id, u.full_name, u.username, u.email, u.role, u.active
+            """SELECT u.id, u.full_name, u.username, u.email, u.role, u.active, s.device_key
                FROM store_users u JOIN store_sessions s ON s.user_id = u.id
                WHERE u.id = ? AND s.session_id = ? AND s.revoked_at IS NULL
                  AND s.expires_at > ?""",
@@ -1067,6 +1191,11 @@ def refresh(request: Request):
         ).fetchone()
     if row is None or not row["active"]:
         raise HTTPException(status_code=401, detail="Sesi sudah berakhir.")
+    if row["device_key"] and not hmac.compare_digest(row["device_key"], device_key(request)):
+        with get_db() as conn:
+            conn.execute("UPDATE store_sessions SET revoked_at = ? WHERE session_id = ?", (utc_now(), claims["sid"]))
+        log_store_event("session_device_mismatch", username=row["username"], ip=client_ip(request))
+        raise HTTPException(status_code=401, detail="Sesi tidak valid untuk perangkat ini. Silakan masuk lagi.")
     user = dict(row)
     return {"access_token": issue_access(user, claims["sid"]), "token_type": "bearer"}
 

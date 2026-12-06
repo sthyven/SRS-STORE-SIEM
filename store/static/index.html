@@ -694,7 +694,7 @@
           <aside class="auth-brand" aria-hidden="true"><img src="/static/umbrella-mark.png" alt="" width="96" height="96"><span>UMBRELLA STORE</span><strong>${mode === 'login' ? 'Kembali ke ruang kerjamu.' : 'Mulai dari sini.'}</strong></aside>
           <div class="dialog-body auth-body"><div class="auth-tabs"><button class="auth-tab ${mode === 'login' ? 'active' : ''}" data-auth-mode="login">Masuk</button><button class="auth-tab ${mode === 'register' ? 'active' : ''}" data-auth-mode="register">Daftar</button></div>
             <div id="authNotice" class="notice" aria-live="polite"></div>
-            <a id="googleAuth" class="button button-line social-auth" href="/api/auth/google/start" hidden><svg class="google-g" viewBox="0 0 18 18" aria-hidden="true" width="18" height="18"><path fill="#4285F4" d="M17.6 9.2c0-.6-.05-1.2-.16-1.8H9v3.5h4.8a4.1 4.1 0 0 1-1.8 2.7v2.3h2.9c1.7-1.6 2.7-3.9 2.7-6.7Z"/><path fill="#34A853" d="M9 18c2.4 0 4.5-.8 6-2.2l-2.9-2.3c-.8.5-1.9.9-3.1.9-2.4 0-4.4-1.6-5.1-3.8H.9v2.4A9 9 0 0 0 9 18Z"/><path fill="#FBBC05" d="M3.9 10.6a5.4 5.4 0 0 1 0-3.4V4.8H.9a9 9 0 0 0 0 8.2l3-2.4Z"/><path fill="#EA4335" d="M9 3.6c1.3 0 2.5.5 3.4 1.3l2.6-2.6A9 9 0 0 0 .9 4.8l3 2.4C4.6 5.2 6.6 3.6 9 3.6Z"/></svg> Lanjutkan dengan Google</a>
+            <a id="googleAuth" class="button button-line social-auth" href="/api/auth/google/start" hidden><svg class="google-g" viewBox="0 0 18 18" aria-hidden="true" width="18" height="18"><path fill="#4285F4" d="M17.6 9.2c0-.6-.05-1.2-.16-1.8H9v3.5h4.8a4.1 4.1 0 0 1-1.8 2.7v2.3h2.9c1.7-1.6 2.7-3.9 2.7-6.7Z"/><path fill="#34A853" d="M9 18c2.4 0 4.5-.8 6-2.2l-2.9-2.3c-.8.5-1.9.9-3.1.9-2.4 0-4.4-1.6-5.1-3.8H.9v2.4A9 9 0 0 0 9 18Z"/><path fill="#FBBC05" d="M3.9 10.6a5.4 5.4 0 0 1 0-3.4V4.8H.9a9 9 0 0 0 0 8.2l3-2.4Z"/><path fill="#EA4335" d="M9 3.6c1.3 0 2.5.5 3.4 1.3l2.6-2.6A9 9 0 0 0 .9 4.8l3 2.4C4.6 5.2 6.6 3.6 9 3.6Z"/></svg> Lanjutkan dengan Google<span id="googleState" class="social-off" hidden> · belum aktif</span></a>
             <small id="otpAvailability"></small>
             <form id="authForm" data-mode="${mode}">
               ${mode === 'register' ? '<div class="field"><label>Nama lengkap</label><input name="full_name" minlength="2" maxlength="80" autocomplete="name" required></div>' : ''}
@@ -710,14 +710,17 @@
         if (!dialog.isConnected || !available) return;
         const google = $('#googleAuth', dialog);
         google.hidden = false;
+        const state = $('#googleState', dialog);
         if (available.google) {
           google.href = '/api/auth/google/start';
           google.removeAttribute('aria-disabled');
           google.classList.remove('is-disabled');
+          if (state) state.hidden = true;
         } else {
           google.removeAttribute('href');
           google.setAttribute('aria-disabled', 'true');
           google.classList.add('is-disabled');
+          if (state) state.hidden = false;
         }
         if (mode === 'register' && !available.smtp) {
           $('#otpAvailability', dialog).textContent = 'Pengiriman kode email belum aktif, jadi pendaftaran lewat email belum bisa diselesaikan. Hubungi pengelola toko atau pakai Google bila sudah diaktifkan.';

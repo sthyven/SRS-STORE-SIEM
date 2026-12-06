@@ -159,3 +159,6 @@ body { background: radial-gradient(ellipse at 15% -10%, #2a0810 0, transparent 5
 /* Reserve a gutter for the radial rail so it never covers page copy. */
 @media (min-width: 1024px) { body { padding-left: 114px; } }
 @media (max-width: 1023px) and (min-width: 621px) { .radial-nav { left: 10px; } }
+
+.social-auth .social-off { color: var(--muted); font-weight: 500; }
+.social-auth[aria-disabled="true"] { cursor: not-allowed; }

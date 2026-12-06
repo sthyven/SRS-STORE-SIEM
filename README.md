@@ -90,7 +90,7 @@ Buat ulang storefront (`docker compose up -d --build --force-recreate storefront
 
 ### Masuk dengan Google
 
-Login Google bersifat opsional dan hanya aktif bila kredensial diisi. Buat **OAuth client ID** berjenis *Web application* di Google Cloud Console, lalu tambahkan redirect URI yang persis sama dengan `STORE_PUBLIC_ORIGIN` + `/api/auth/google/callback`, misalnya `http://localhost:8001/api/auth/google/callback`. Isi `.env`:
+Login Google bersifat opsional dan hanya aktif bila kredensial diisi. Panduan klik-per-klik ada di [docs/google-login.md](docs/google-login.md). Buat **OAuth client ID** berjenis *Web application* di Google Cloud Console, lalu tambahkan redirect URI yang persis sama dengan `STORE_PUBLIC_ORIGIN` + `/api/auth/google/callback`, misalnya `http://localhost:8001/api/auth/google/callback`. Isi `.env`:
 
 ```text
 GOOGLE_CLIENT_ID=...apps.googleusercontent.com

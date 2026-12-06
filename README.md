@@ -67,10 +67,10 @@ Mengubah `.env` tidak berpengaruh sebelum container dibuat ulang: `docker compos
 
 #### Tanpa akun provider: mail catcher lokal
 
-Untuk demo PBL atau pengujian alur pendaftaran tanpa Gmail, jalankan mail catcher di lab:
+Untuk demo PBL atau pengujian alur pendaftaran tanpa Gmail, mail catcher Mailpit sudah menjadi bagian dari stack default:
 
 ```powershell
-docker compose --profile mail up -d mailpit
+docker compose up -d mailpit
 ```
 
 Lalu isi `.env`:

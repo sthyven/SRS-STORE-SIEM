@@ -1,0 +1,219 @@
+[
+  {
+    "section": "A",
+    "name": "API/unit test backend (52 tes)",
+    "status": "PASS",
+    "detail": "store, OTP/SMTP, SIEM, sosial, Google, firewall",
+    "evidence": ").\n  now = timegm(datetime.utcnow().utctimetuple())\n...................................C:\\Users\\User\\Documents\\web_app\\.venv\\Lib\\site-packages\\httpx\\_client.py:822: DeprecationWarning: Setting per-request cookies=<...> is being deprecated, because the expected behaviour on cookie persistence is ambiguous. Set cookies directly on the client instance instead.\n  warnings.warn(message, DeprecationWarning)\n......C:\\Users\\User\\Documents\\web_app\\.venv\\Lib\\site-packages\\anyio\\streams\\memory.py:360: ResourceWarning: Unclosed <MemoryObjectSendStream at 2349049e630>\n  warnings.warn(\nResourceWarning: Enable tracemalloc to get the object allocation traceback\nC:\\Users\\User\\Documents\\web_app\\.venv\\Lib\\site-packages\\anyio\\streams\\memory.py:207: ResourceWarning: Unclosed <MemoryObjectReceiveStream at 2349049e690>\n  warnings.warn(\nResourceWarning: Enable tracemalloc to get the object allocation traceback\nC:\\Users\\User\\Documents\\web_app\\.venv\\Lib\\site-packages\\anyio\\streams\\memory.py:360: ResourceWarning: Unclosed <MemoryObjectSendStream at 2349049e4b0>\n  warnings.warn(\nResourceWarning: Enable tracemalloc to get the object allocation traceback\nC:\\Users\\User\\Documents\\web_app\\.venv\\Lib\\site-packages\\anyio\\streams\\memory.py:207: ResourceWarning: Unclosed <MemoryObjectReceiveStream at 2349049e5d0>\n  warnings.warn(\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n...........\n----------------------------------------------------------------------\nRan 52 tests in 22.066s\n\nOK\n"
+  },
+  {
+    "section": "A",
+    "name": "UI pembeli (12 tes)",
+    "status": "PASS",
+    "detail": "gagal 0",
+    "evidence": "✔ clicking Keluar revokes the session with the refresh bearer and clears it locally (2921.5981ms)\n✔ profile has no duplicate orders action and a refresh cannot resurrect logout (3160.4915ms)\n✔ live checkout only offers COD and customer orders have no proof upload (3172.3976ms)\n✔ demo checkout submits once, keeps errors inline, and supports payment from orders (3456.3132ms)\n✔ login sends one request and preserves errors in the open form (2976.829ms)\n✔ auth modal offers Google, explains missing email delivery and animates the brand panel (2913.0536ms)\n✔ radial navigation fans out and reaches cart, catalogue and account (3105.2072ms)\n✔ profile accepts a photo and restores initials after removal (2827.3373ms)\n✔ hero rotates and picks up new products independently of catalogue search (2793.8856ms)\n✔ courier can reach the work queue from mobile navigation (2881.2868ms)\n✔ empty cart offers a route to the catalogue and Escape restores focus (3094.5154ms)\n✔ boot splash clears itself and Escape closes the radial menu (2890.8623ms)\nℹ tests 12\nℹ suites 0\nℹ pass 12\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 36523.4962\n"
+  },
+  {
+    "section": "A",
+    "name": "UI admin/ruang kerja (2 tes)",
+    "status": "PASS",
+    "detail": "gagal 0",
+    "evidence": "✔ admin workspace at 1280px (3226.5548ms)\n✔ admin workspace at 500px (3682.9098ms)\nℹ tests 2\nℹ suites 0\nℹ pass 2\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 7247.815\n"
+  },
+  {
+    "section": "B",
+    "name": "Semua layanan berjalan",
+    "status": "PASS",
+    "detail": "10 layanan, hilang: tidak ada",
+    "evidence": "{\n \"firewall\": \"running\",\n \"fluent-bit\": \"running\",\n \"mailpit\": \"running\",\n \"mysql\": \"running\",\n \"nginx\": \"running\",\n \"siem-api\": \"running\",\n \"storefront\": \"running\",\n \"wazuh.dashboard\": \"running\",\n \"wazuh.indexer\": \"running\",\n \"wazuh.manager\": \"running\"\n}"
+  },
+  {
+    "section": "B",
+    "name": "Kesehatan toko",
+    "status": "PASS",
+    "detail": "HTTP 200 · demo_payments=False",
+    "evidence": "{\"status\":\"ok\",\"service\":\"srs-store\",\"demo_payments\":false}"
+  },
+  {
+    "section": "B",
+    "name": "Kesehatan SIEM API",
+    "status": "PASS",
+    "detail": "HTTP 200",
+    "evidence": "{\"status\":\"ok\",\"service\":\"srs-siem-console\"}"
+  },
+  {
+    "section": "B",
+    "name": "Wazuh manager",
+    "status": "PASS",
+    "detail": "9 daemon aktif (clusterd/maild/authd memang nonaktif di lab satu node)",
+    "evidence": "wazuh-clusterd not running...\nwazuh-modulesd is running...\nwazuh-monitord is running...\nwazuh-logcollector is running...\nwazuh-remoted is running...\nwazuh-syscheckd is running...\nwazuh-analysisd is running...\nwazuh-maild not running...\nwazuh-execd is running...\nwazuh-db is running...\nwazuh-authd not running...\nwazuh-agentlessd not running...\nwazuh-integratord not running...\nwazuh-dbd not running...\nwazuh-csyslogd not running...\nwazuh-apid is running...\n"
+  },
+  {
+    "section": "C",
+    "name": "Header keamanan halaman",
+    "status": "PASS",
+    "detail": "X-Content-Type-Options=ok, X-Frame-Options=ok, Referrer-Policy=ok",
+    "evidence": "{\n \"x-content-type-options\": \"nosniff\",\n \"x-frame-options\": \"DENY\",\n \"referrer-policy\": \"no-referrer\",\n \"cache-control\": \"no-cache\"\n}"
+  },
+  {
+    "section": "C",
+    "name": "API tidak di-cache",
+    "status": "PASS",
+    "detail": "Cache-Control: no-store",
+    "evidence": ""
+  },
+  {
+    "section": "C",
+    "name": "Metode bayar sesuai mode demo",
+    "status": "PASS",
+    "detail": "aktif: ['cod']",
+    "evidence": "[{\"id\":\"qris\",\"enabled\":false},{\"id\":\"card\",\"enabled\":false},{\"id\":\"retail\",\"enabled\":false},{\"id\":\"cod\",\"enabled\":true}]"
+  },
+  {
+    "section": "D",
+    "name": "Minta kode verifikasi",
+    "status": "PASS",
+    "detail": "HTTP 200",
+    "evidence": "{\"message\":\"Kode verifikasi dikirim ke email Anda. Berlaku 10 menit.\"}"
+  },
+  {
+    "section": "D",
+    "name": "Kode tidak bocor di respons API",
+    "status": "PASS",
+    "detail": "respons hanya berisi pesan",
+    "evidence": ""
+  },
+  {
+    "section": "D",
+    "name": "Email benar-benar sampai (Mailpit)",
+    "status": "PASS",
+    "detail": "kode diterima untuk uji.pbl.1797156731@example.test",
+    "evidence": ""
+  },
+  {
+    "section": "D",
+    "name": "Kode salah ditolak",
+    "status": "PASS",
+    "detail": "HTTP 422",
+    "evidence": "{\"detail\":\"Kode email salah. Maksimal 5 percobaan per kode.\"}"
+  },
+  {
+    "section": "D",
+    "name": "Daftar dengan kode benar",
+    "status": "PASS",
+    "detail": "HTTP 201",
+    "evidence": "{\"message\":\"Akun berhasil dibuat.\",\"user_id\":15}"
+  },
+  {
+    "section": "D",
+    "name": "Masuk berhasil",
+    "status": "PASS",
+    "detail": "HTTP 200",
+    "evidence": ""
+  },
+  {
+    "section": "D",
+    "name": "Profil sesi aktif",
+    "status": "PASS",
+    "detail": "HTTP 200 · role=customer",
+    "evidence": ""
+  },
+  {
+    "section": "D",
+    "name": "Sesi terikat perangkat",
+    "status": "PASS",
+    "detail": "token dipakai dari perangkat lain → HTTP 401",
+    "evidence": "{\"detail\":\"Sesi tidak valid untuk perangkat ini. Silakan masuk lagi.\"}"
+  },
+  {
+    "section": "E",
+    "name": "Percobaan berulang dikunci (429)",
+    "status": "PASS",
+    "detail": "urutan status: [401, 401, 401, 401, 401, 401, 401, 429] · Retry-After=900s",
+    "evidence": "{\"status\": [401, 401, 401, 401, 401, 401, 401, 429], \"retry_after\": \"900\"}"
+  },
+  {
+    "section": "E",
+    "name": "Ganti perangkat tidak mereset kunci",
+    "status": "PASS",
+    "detail": "percobaan dari UA lain → HTTP 429",
+    "evidence": ""
+  },
+  {
+    "section": "F",
+    "name": "Rule toko terpasang",
+    "status": "PASS",
+    "detail": "14 rule: 100300, 100301, 100302, 100303, 100304, 100305, 100306, 100307, 100308, 100309, 100310, 100311, 100312, 100313",
+    "evidence": ""
+  },
+  {
+    "section": "F",
+    "name": "Log toko dibaca Wazuh",
+    "status": "PASS",
+    "detail": "localfile store-security.log: 1",
+    "evidence": ""
+  },
+  {
+    "section": "F",
+    "name": "Gagal masuk → alert 100300",
+    "status": "PASS",
+    "detail": "level 3 · Umbrella Store: gagal masuk untuk uji_th · user=uji_throttle_1797156731 ip=172.20.0.1",
+    "evidence": "{\n \"timestamp\": \"2026-12-13T10:12:12.447+0000\",\n \"rule\": {\n  \"level\": 3,\n  \"description\": \"Umbrella Store: gagal masuk untuk uji_throttle_1797156731.\",\n  \"id\": \"100300\",\n  \"mitre\": {\n   \"id\": [\n    \"T1110\"\n   ],\n   \"tactic\": [\n    \"Credential Access\"\n   ],\n   \"technique\": [\n    \"Brute Force\"\n   ]\n  },\n  \"firedtimes\": 30,\n  \"mail\": false,\n  \"groups\": [\n   \"umbrella_store\",\n   \"authentication\"\n  ]\n },\n \"agent\": {\n  \"id\": \"000\",\n  \"name\": \"wazuh.manager\"\n },\n \"manager\": {\n  \"name\": \"wazuh.manager\"\n },\n \"id\": \"1797156732.59091\",\n \"full_log\": \"{\\\"timestamp\\\":\\\"2026-12-13T10:12:11.533407+00:00\\\",\\\"event\\\":\\\"login_failed\\\",\\\"username\\\":\\\"uji_throttle_1797156731\\\",\\\"ip\\\":\\\"172.20.0.1\\\",\\\"unknown\\\":true,\\\"srcip\\\":\\\"172.20.0.1\\\"}\",\n \"decoder\": {\n  \"name\": \"json\"\n },\n \"data\": {\n  \"srcip\": \"172.20.0.1\",\n  \"timestamp\": \"2026-12-13T10:12:11.533407+00:00\",\n  \"event\": \"login_failed\",\n  \"username\": \"uji_"
+  },
+  {
+    "section": "F",
+    "name": "6 gagal/5 menit → alert 100301",
+    "status": "PASS",
+    "detail": "level 10 · Umbrella Store: percobaan masuk berulang · user=uji_throttle_1797156731 ip=172.20.0.1",
+    "evidence": "{\n \"timestamp\": \"2026-12-13T10:12:12.447+0000\",\n \"rule\": {\n  \"level\": 10,\n  \"description\": \"Umbrella Store: percobaan masuk berulang dari 172.20.0.1 (kemungkinan tebak password).\",\n  \"id\": \"100301\",\n  \"mitre\": {\n   \"id\": [\n    \"T1110\"\n   ],\n   \"tactic\": [\n    \"Credential Access\"\n   ],\n   \"technique\": [\n    \"Brute Force\"\n   ]\n  },\n  \"frequency\": 6,\n  \"firedtimes\": 7,\n  \"mail\": false,\n  \"groups\": [\n   \"umbrella_store\",\n   \"authentication\"\n  ]\n },\n \"agent\": {\n  \"id\": \"000\",\n  \"name\": \"wazuh.manager\"\n },\n \"manager\": {\n  \"name\": \"wazuh.manager\"\n },\n \"id\": \"1797156732.63224\",\n \"previous_output\": \"{\\\"timestamp\\\":\\\"2026-12-13T10:12:12.387489+00:00\\\",\\\"event\\\":\\\"login_failed\\\",\\\"username\\\":\\\"uji_brute_1797156732\\\",\\\"ip\\\":\\\"172.20.0.1\\\",\\\"unknown\\\":true,\\\"srcip\\\":\\\"172.20.0.1\\\"}\\n{\\\"timestamp\\\":\\\"2026-12-13T10:12:11.471937+00:00\\\",\\\"event\\\":\\\"login_failed\\\",\\\"username\\\":\\\"uji_throttle_1797156731\\\""
+  },
+  {
+    "section": "F",
+    "name": "Identitas dikunci → alert 100311",
+    "status": "PASS",
+    "detail": "level 7 · Umbrella Store: percobaan masuk dibatasi · user=uji_throttle_1797156731 ip=172.20.0.1",
+    "evidence": "{\n \"timestamp\": \"2026-12-13T10:12:12.447+0000\",\n \"rule\": {\n  \"level\": 7,\n  \"description\": \"Umbrella Store: percobaan masuk dibatasi untuk uji_throttle_1797156731 selama 59 detik.\",\n  \"id\": \"100311\",\n  \"mitre\": {\n   \"id\": [\n    \"T1110\"\n   ],\n   \"tactic\": [\n    \"Credential Access\"\n   ],\n   \"technique\": [\n    \"Brute Force\"\n   ]\n  },\n  \"firedtimes\": 12,\n  \"mail\": false,\n  \"groups\": [\n   \"umbrella_store\",\n   \"authentication\"\n  ]\n },\n \"agent\": {\n  \"id\": \"000\",\n  \"name\": \"wazuh.manager\"\n },\n \"manager\": {\n  \"name\": \"wazuh.manager\"\n },\n \"id\": \"1797156732.57389\",\n \"full_log\": \"{\\\"timestamp\\\":\\\"2026-12-13T10:12:11.562806+00:00\\\",\\\"event\\\":\\\"login_throttled\\\",\\\"username\\\":\\\"uji_throttle_1797156731\\\",\\\"ip\\\":\\\"172.20.0.1\\\",\\\"retry_after\\\":59,\\\"scope\\\":\\\"identity_or_device\\\",\\\"srcip\\\":\\\"172.20.0.1\\\"}\",\n \"decoder\": {\n  \"name\": \"json\"\n },\n \"data\": {\n  \"srcip\": \"172.20.0.1\",\n  \"timestamp\": \"2026-12-13T10:"
+  },
+  {
+    "section": "F",
+    "name": "Sesi dipakai perangkat lain → alert 100312",
+    "status": "PASS",
+    "detail": "level 10",
+    "evidence": "{\n \"timestamp\": \"2026-12-13T09:58:47.648+0000\",\n \"rule\": {\n  \"level\": 10,\n  \"description\": \"Umbrella Store: token sesi ujipbl1797155926 dipakai dari perangkat berbeda; sesi dicabut.\",\n  \"id\": \"100312\",\n  \"mitre\": {\n   \"id\": [\n    \"T1539\",\n    \"T1078\"\n   ],\n   \"tactic\": [\n    \"Credential Access\",\n    \"Defense Evasion\",\n    \"Persistence\",\n    \"Privilege Escalation\",\n    \"Initial Access\"\n   ],\n   \"technique\": [\n    \"Steal Web Session Cookie\",\n    \"Valid Accounts\"\n   ]\n  },\n  \"firedtimes\": 1,\n  \"mail\": false,\n  \"groups\": [\n   \"umbrella_store\",\n   \"authentication\"\n  ]\n },\n \"agent\": {\n  \"id\": \"000\","
+  },
+  {
+    "section": "F",
+    "name": "Auto-block hanya untuk 403 Nginx",
+    "status": "INFO",
+    "detail": "grup lab_auto_block terpisah dari rule toko (1003xx) — desain anti false-positive",
+    "evidence": ""
+  },
+  {
+    "section": "G",
+    "name": "Avatar privat (hanya pemilik)",
+    "status": "PASS",
+    "detail": "pemilik → HTTP 404 (404 = belum unggah)",
+    "evidence": ""
+  },
+  {
+    "section": "G",
+    "name": "Riwayat pesanan terbatas pada pemilik",
+    "status": "PASS",
+    "detail": "HTTP 200 · 0 pesanan milik sendiri",
+    "evidence": ""
+  },
+  {
+    "section": "G",
+    "name": "Kontrol akses admin",
+    "status": "PASS",
+    "detail": "akun pembeli → HTTP 403",
+    "evidence": "{\"detail\":\"Halaman ini hanya untuk admin.\"}"
+  },
+  {
+    "section": "G",
+    "name": "Metode bayar non-aktif ditolak",
+    "status": "PASS",
+    "detail": "card saat demo mati → HTTP 422",
+    "evidence": "{\"detail\":[{\"type\":\"missing\",\"loc\":[\"body\",\"recipient_name\"],\"msg\":\"Field required\",\"input\":{\"items\":[{\"product_id\":999999,\"quantity\":1}],\"payment_method\":\"card\"}},{\"type\":\"missing\",\"loc\":[\"body\",\"pho"
+  }
+]

@@ -1,0 +1,17 @@
+# /etc/netplan/50-soc-siem.yaml — IP statis Zona SOC (VMnet11)
+# GANTI "ens33" dengan nama antarmuka sebenarnya: ip -br link
+# Terapkan: sudo netplan apply   (lalu cek: ip -br addr)
+network:
+  version: 2
+  ethernets:
+    ens33:
+      dhcp4: false
+      dhcp6: false
+      addresses:
+        - 10.10.11.10/24
+      routes:
+        - to: default
+          via: 10.10.11.1
+      nameservers:
+        addresses: [10.10.11.1]
+        search: [lab.local]

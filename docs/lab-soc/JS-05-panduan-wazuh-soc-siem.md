@@ -124,6 +124,14 @@ Kalau skrip ada di repo ini:
 sudo bash docs/lab-soc/scripts/10-install-wazuh-aio.sh    # cek prasyarat + install + ringkasan
 ```
 
+Atau ambil langsung dari GitHub (repo publik, tanpa login) di dalam VM:
+
+```bash
+BASE=https://raw.githubusercontent.com/sthyven/SRS-STORE-SIEM/main/docs/lab-soc/scripts
+for f in 10-install-wazuh-aio.sh 20-verify-wazuh.sh 30-first-alert-test.sh; do curl -fsSLO "$BASE/$f"; done
+sudo bash 10-install-wazuh-aio.sh
+```
+
 Yang dihasilkan: `wazuh-indexer`, `wazuh-manager`, `wazuh-dashboard`, `filebeat`
 terpasang, sertifikat self-signed dibuat, dan kata sandi admin dicetak di akhir
 (berkas `wazuh-install-files.tar`).
@@ -266,10 +274,16 @@ Editor). Karena itu run ini berhenti di: skrip siap pakai + diagnosis terverifik
 Tiga perintah setelah login menuntaskan seluruh lab:
 
 ```bash
-sudo bash /path/ke/10-install-wazuh-aio.sh
-sudo bash /path/ke/20-verify-wazuh.sh
-sudo bash /path/ke/30-first-alert-test.sh 3
+BASE=https://raw.githubusercontent.com/sthyven/SRS-STORE-SIEM/main/docs/lab-soc/scripts
+for f in 10-install-wazuh-aio.sh 20-verify-wazuh.sh 30-first-alert-test.sh; do curl -fsSLO "$BASE/$f"; done
+sudo bash 10-install-wazuh-aio.sh      # pasang
+sudo bash 20-verify-wazuh.sh           # bukti 2A
+sudo bash 30-first-alert-test.sh 3     # bukti 3
 ```
+
+Ketiga skrip sudah lolos `bash -n`; logika ekstraksi kata sandi dan penyaring alert
+sudah diuji dengan berkas tiruan berformat asli Wazuh (`indexer_username/indexer_password`,
+`rule.id/rule.level`, timestamp `+0700`).
 
 Referensi:
 [1] https://documentation.wazuh.com/4.9/quickstart.html (kebutuhan 4 vCPU / 8 GiB / 50 GB,

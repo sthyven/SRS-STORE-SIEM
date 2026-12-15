@@ -5,8 +5,8 @@ Isinya: kondisi lab yang **sudah saya periksa sendiri** (bukan asumsi), langkah 
 masih harus dikerjakan di dalam VM, cara membuka dashboard dari desktop Windows,
 dan pemetaan tiap langkah ke kolom bukti di lembar laporan JS-05.
 
-Pemeriksaan terakhir: **15 Des 2026, 00:20–00:35 WIB**. Saat itu **2 VM menyala**:
-`fw-core` dan `siem`.
+Pemeriksaan terakhir: **15 Des 2026, 22:27–22:45 WIB** (0 VM menyala; disk & vmx dibaca
+dari berkas) dan **15 Des 2026, 00:20–00:35 WIB** (saat itu 2 VM menyala).
 
 ---
 
@@ -23,9 +23,12 @@ Pemeriksaan terakhir: **15 Des 2026, 00:20–00:35 WIB**. Saat itu **2 VM menyal
 | DHCP VMware | **tidak ada seksi vmnet11/12/13** di `vmnetdhcp.conf` → zona lab **tidak punya DHCP** | `C:\ProgramData\VMware\vmnetdhcp.conf` |
 | Konsekuensi | Setiap VM di zona SOC **wajib IP statis**; VM hasil Easy Install (yang mengharap DHCP) akan **tanpa IPv4** → `apt` gagal, dashboard tak ada | kombinasi 2 baris di atas |
 | VM `siem` (baru) | 4 vCPU, **20 GiB RAM**, **1 disk 20 GB** (≈21 GB), adapter VMnet11, dibuat 13 Des 22:28 lewat Easy Install Ubuntu 26.04, user `stepen` | `siem.vmx`, `siem.vmdk` (`8323072×5 + 327680` sektor) |
-| VM `soc-siem` (lama) | 4 vCPU, **8 GiB RAM**, Ubuntu sudah terpasang sejak 23 Okt (≈950 MB terpakai, belum ada Wazuh), adapter VMnet11, **mati** | `soc-siem.vmx`, ukuran extent `.vmdk` |
+| VM `soc-siem` (lama) | 4 vCPU, **8 GiB RAM**, **1 disk 20 GiB** (`8323072×5 + 327680` sektor = 41.943.040 sektor), `scsi0:1` hanya vmdk **8 MB** (bukan disk data), Ubuntu terpasang sejak 23 Okt, adapter VMnet11, **mati** | `soc-siem.vmx`, deskriptor `Ubuntu 64-bit-cl1.vmdk` |
+| Disk data 60 GB | **belum ada di kedua VM** — klaim "dua disk 20 GiB + 60 GiB" pada draf laporan perlu dikoreksi atau disknya ditambahkan dulu | `grep scsi` pada `*.vmx` + deskriptor `.vmdk` |
 | Web GUI OPNsense dari host | **tidak terbuka**: `https://192.168.84.132` timeout 8 s (port 443 & 80 → kode `000`) | `curl -k` dari host |
-| Wazuh 4.9 — OS didukung | Ubuntu 16.04/18.04/**20.04/22.04/24.04** — **26.04 belum ada di daftar** | `wazuh-install.sh` 4.9, fungsi `check_dist` |
+| Wazuh 4.9 — OS didukung | Ubuntu 16.04/18.04/**20.04/22.04/24.04** — **26.04 belum ada di daftar** | `wazuh-install.sh` 4.9, blok `check_dist` baris 980–990 |
+| Wazuh 4.14 — OS didukung | Ubuntu 16.04/18.04/20.04/22.04/24.04/**26.04** (ditambah RHEL 10, Rocky 9.4, AL2023) | `wazuh-install.sh` 4.14, blok `check_dist` baris 1038–1048; daftar resmi di baris 1057 |
+| **Konsekuensi untuk VM `siem` (Ubuntu 26.04)** | pakai **`WAZUH_VERSION=4.14`** (bawaan skrip sekarang), jangan 4.9 | dua baris di atas |
 | Perilaku installer pada OS tak terdaftar | `check_dist` hanya **memberi peringatan** (`notsupported=1` → log), **tidak berhenti**. Yang benar-benar menghentikan instalasi adalah cek hardware: RAM `< 3,7 GiB` atau core `< 2` → harus pakai `-i` | `wazuh-install.sh` baris 954–1044 dan 2913 |
 
 **Tiga hal yang paling menentukan:** (1) RAM VM melebihi RAM host, (2) zona SOC tidak
@@ -87,34 +90,102 @@ menyala. Kalau DNS gagal tapi ping gateway lolos: `resolvectl dns <iface> 10.10.
 
 ---
 
-## 3. Langkah 2 — cek/ tambah ruang disk
+## 3. Langkah 2 — cek/ tambah ruang disk (termasuk kasus `vgs: command not found`)
 
 Wazuh all-in-one menulis data indexer ke `/var/lib/wazuh-indexer`. Rekomendasi resmi
-**50 GB** untuk 90 hari data; disk 20 GB hanya cukup untuk lab sangat kecil.
+**50 GB** untuk retensi 90 hari; disk 20 GB hanya cukup untuk lab sangat kecil.
+
+Ringkasan situasi di mesin ini (diperiksa 15 Des 2026): **tidak ada disk 60 GB** di
+`siem` maupun `soc-siem`. Keduanya hanya punya satu disk 20 GiB. Jadi ruang data harus
+diambil dari salah satu: (a) menambah disk 60 GB di VMware, atau (b) memperluas LVM
+bila instalasi memakai LVM. Keduanya dikerjakan otomatis oleh `05-preflight.sh`
+(lihat bawah) — tetapi hanya kalau disknya memang sudah ditambahkan atau ruang LVM-nya ada.
+
+### Mengapa `sudo vgs` menjawab `command not found`
+
+`vgs` adalah alat dari paket **`lvm2`**. Di Ubuntu Server, `lvm2` **tidak otomatis
+terpasang** bila instalasi tidak memakai LVM. Jadi pesan itu berarti salah satu:
+
+1. sistem **tidak memakai LVM** → `vgs` memang tidak relevan, atau
+2. sistem **memakai LVM** tetapi `lvm2` belum dipasang (mis. instalasi minimal) →
+   cukup `sudo apt install -y lvm2`.
+
+Pembeda paling murah, tanpa memasang apa pun:
 
 ```bash
-df -hT / /var
-lsblk -o NAME,SIZE,FSTYPE,MOUNTPOINTS
+lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS | grep -i lvm   # ada baris lvm/LVM2_member?
+findmnt -T /var                                            # /var ditampung apa?
 ```
 
-Kalau kurang: matikan VM → **VM → Settings → Add → Hard Disk → 60 GB** → nyalakan →
-`lsblk` akan menampilkan `sdb` baru, lalu mis.:
+### Jalur A — ada LVM (`lvm`/`LVM2_member` muncul)
 
 ```bash
-sudo parted /dev/sdb mklabel gpt mkpart primary ext4 0% 100%
-sudo mkfs.ext4 /dev/sdb1
-sudo mkdir -p /var/lib/wazuh-indexer && sudo mount /dev/sdb1 /var/lib/wazuh-indexer
-echo "UUID=$(sudo blkid -s UUID -o value /dev/sdb1) /var/lib/wazuh-indexer ext4 defaults 0 2" | sudo tee -a /etc/fstab
+sudo apt update && sudo apt install -y lvm2        # hanya kalau vgs belum ada
+sudo vgs                                           # lihat VFree
+sudo lvs -o lv_path,lv_size,vg_name
 ```
+
+Kalau **`VFree` ≥ 40 GiB** (berarti ada ruang belum dibagikan ke LV):
+
+```bash
+sudo lvextend -r -L +40G /dev/ubuntu-vg/ubuntu-lv   # sesuaikan nama VG/LV dari lvs
+df -h /var
+```
+
+Kalau `VFree` kecil, ruang harus datang dari disk baru (jalur B bagian disk).
+
+### Jalur B — tidak ada LVM, ambil dari disk baru
+
+1. Matikan VM → **VM → Settings → Add → Hard Disk → 60 GB** → nyalakan.
+2. `lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS` → cari disk baru (mis. `sdb`, 60 G,
+   `TYPE=disk`, tanpa partisi).
+3. Jalankan skrip yang sudah menyiapkan semuanya (partisi GPT + ext4 + mount +
+   `/etc/fstab` berbasis UUID):
+
+```bash
+sudo bash 05-preflight.sh               # periksa dulu: skrip menampilkan disk kandidat
+sudo bash 05-preflight.sh --apply --yes # format + mount; hanya pada disk kosong
+```
+
+Skrip **menolak** disk yang sudah punya partisi, signature filesystem/LVM, atau yang
+menampung `/` maupun `/var` — termasuk kasus root di seluruh disk (tanpa tabel
+partisi). Bila ada beberapa disk kosong, yang **terbesar** dipilih. Disk < 20 GB
+diabaikan. Tanpa `--apply` skrip tidak menulis apa pun.
+
+Verifikasi hasilnya:
+
+```bash
+findmnt /var/lib/wazuh-indexer        # harus menunjuk /dev/sdX1
+df -hT /var/lib/wazuh-indexer         # ≥ 40 GB bebas
+grep wazuh-indexer /etc/fstab         # baris UUID=... (bertahan setelah reboot)
+```
+
+Catatan kepemilikan: paket Wazuh membuat `wazuh-indexer` user saat instalasi. Bila
+mount dilakukan **sebelum** instalasi, `10-install-wazuh-aio.sh` menyerahkan
+kepemilikan direktori ke user itu di akhir proses. Bila mount dilakukan **sesudah**
+instalasi, jalankan:
+
+```bash
+sudo chown -R wazuh-indexer:wazuh-indexer /var/lib/wazuh-indexer
+sudo systemctl restart wazuh-indexer
+```
+
+Alternatif manual kalau tidak ingin memakai skrip: `parted /dev/sdb mklabel gpt mkpart
+primary ext4 0% 100%` → `mkfs.ext4 /dev/sdb1` → mount → tambahkan baris UUID ke
+`/etc/fstab` → `mount -a`.
 
 ---
 
 ## 4. Langkah 3 — pasang Wazuh (satu perintah)
 
+Versi yang dipakai: **4.14** untuk Ubuntu 26.04 (lihat §0). Untuk Ubuntu 20.04–24.04
+versi 4.9 maupun 4.14 sama-sama masuk daftar resmi; `WAZUH_VERSION=4.9` bisa dipakai
+bila dosen meminta seri itu.
+
 ```bash
 sudo apt update && sudo apt install -y curl
 cd /root
-curl -sSO https://packages.wazuh.com/4.9/wazuh-install.sh
+curl -sSO https://packages.wazuh.com/4.14/wazuh-install.sh
 sudo bash ./wazuh-install.sh -a
 ```
 
@@ -128,17 +199,21 @@ Atau ambil langsung dari GitHub (repo publik, tanpa login) di dalam VM:
 
 ```bash
 BASE=https://raw.githubusercontent.com/sthyven/SRS-STORE-SIEM/main/docs/lab-soc/scripts
-for f in 10-install-wazuh-aio.sh 20-verify-wazuh.sh 30-first-alert-test.sh; do curl -fsSLO "$BASE/$f"; done
-sudo bash 10-install-wazuh-aio.sh
+for f in 05-preflight.sh 10-install-wazuh-aio.sh 20-verify-wazuh.sh 30-first-alert-test.sh; do curl -fsSLO "$BASE/$f"; done
+sudo bash 05-preflight.sh                # diagnosis; tambahkan --apply --yes bila disk baru sudah ada
+sudo bash 10-install-wazuh-aio.sh        # pasang (WAZUH_VERSION bawaannya 4.14)
 ```
 
 Yang dihasilkan: `wazuh-indexer`, `wazuh-manager`, `wazuh-dashboard`, `filebeat`
 terpasang, sertifikat self-signed dibuat, dan kata sandi admin dicetak di akhir
 (berkas `wazuh-install-files.tar`).
 
-- **Ubuntu 26.04** akan memunculkan peringatan "does not match the list of recommended
-  systems" — itu peringatan, bukan kegagalan (lihat §0). Kalau paket gagal dipasang,
-  pindah ke **Ubuntu 24.04 LTS**; itu jalur yang didukung.
+- Pemeriksaan versi: `10-install-wazuh-aio.sh` mencocokkan rilis OS dengan daftar
+  `check_dist` untuk `WAZUH_VERSION` yang dipilih, lalu memberi peringatan bila tidak
+  cocok (mis. 4.9 di Ubuntu 26.04). Peringatan itu bukan penghenti, tetapi paket bisa
+  gagal dipasang — karena itu bawaannya 4.14.
+- Kalau tetap ingin 4.9 di Ubuntu 26.04 dan paket gagal: pindah ke **Ubuntu 24.04 LTS**
+  (jalur yang didukung 4.9), jangan memaksa dengan `-i`.
 - `-i` **tidak** dipakai di sini: `-i` hanya mematikan cek hardware, sedangkan
   cek distribusi tetap memberi peringatan. RAM 8 GiB / 4 core sudah lolos cek.
 
@@ -238,7 +313,7 @@ dari modul.
 
 | Bukti di lembar | Perintah / tindakan | Berkas hasil |
 |---|---|---|
-| **1A** spesifikasi VM + hostname/IP/disk | `hostnamectl; ip -br addr; lsb_release -ds; lsblk -o NAME,SIZE,FSTYPE,MOUNTPOINTS; df -hT` (sudah ikut di skrip 10 §0/§1) | tempel ke baris 59 draf |
+| **1A** spesifikasi VM + hostname/IP/disk | `sudo bash 05-preflight.sh` → menulis `/root/js-05-preflight.txt` (hostname, OS, RAM, vCPU, `ip`, `df`, daftar disk, hasil LVM); lengkapi dengan tangkapan layar VMware Settings | `/root/js-05-preflight.txt` |
 | **1B** akhir installer | baris akhir `wazuh-install.sh -a`: `INFO: Installation finished.` — **tutupi kata sandi admin** | tangkapan layar |
 | **2A** status 3 layanan | `sudo systemctl status --no-pager wazuh-manager wazuh-indexer wazuh-dashboard` | `/root/js-05-evidence.txt` |
 | **2B** dashboard terbuka | `https://10.10.11.10` di peramban desktop, URL terlihat | tangkapan layar |
@@ -261,8 +336,9 @@ status layanan, dan rule id.
 | Web GUI OPNsense tidak terbuka dari host | akses WAN 443 tertutup (uji: timeout) | kelola dari konsol VMware |
 | “Settingan fw-core hilang” (keluhan lama) | dulu OPNsense jalan dari ISO (live mode) | **sudah beres**: sekarang boot dari disk, IP LAN/OPT tampil di konsol |
 | Installer berhenti soal hardware | RAM `< 3,7 GiB` atau core `< 2` | penuhi RAM ≥ 4 GiB, atau `-i` |
-| Ubuntu 26.04 diperingatkan installer | di luar daftar OS Wazuh 4.9 | lanjutkan (peringatan saja) atau pakai 24.04 LTS |
-| Indexer cepat penuh | disk sistem 20 GB | disk data 60 GB di `/var/lib/wazuh-indexer` |
+| `sudo vgs` → `command not found` | `vgs` berasal dari paket `lvm2`, yang tidak terpasang bila instalasi tidak memakai LVM (atau dipasang minimal) | cek `lsblk \| grep -i lvm`; bila ada LVM → `sudo apt install -y lvm2` lalu `sudo vgs`/`sudo lvs`; bila tidak ada → normal, pakai disk baru |
+| Ubuntu 26.04 diperingatkan installer 4.9 | 26.04 baru masuk daftar `check_dist` pada 4.14 | pasang dengan `WAZUH_VERSION=4.14` (bawaan skrip); 4.9 hanya untuk 20.04–24.04 |
+| Indexer cepat penuh | disk sistem 20 GB, dan **disk data 60 GB belum pernah ditambahkan** | tambah disk 60 GB → `05-preflight.sh --apply` atau `lvextend -r` |
 
 ---
 
@@ -271,22 +347,31 @@ status layanan, dan rule id.
 Semua langkah di atas butuh **login ke dalam VM** (kata sandi `stepen` hanya kamu yang
 tahu), dan langkah 5 butuh **hak Administrator Windows** (UAC untuk Virtual Network
 Editor). Karena itu run ini berhenti di: skrip siap pakai + diagnosis terverifikasi.
-Tiga perintah setelah login menuntaskan seluruh lab:
+Empat perintah setelah login menuntaskan seluruh lab:
 
 ```bash
 BASE=https://raw.githubusercontent.com/sthyven/SRS-STORE-SIEM/main/docs/lab-soc/scripts
-for f in 10-install-wazuh-aio.sh 20-verify-wazuh.sh 30-first-alert-test.sh; do curl -fsSLO "$BASE/$f"; done
-sudo bash 10-install-wazuh-aio.sh      # pasang
+for f in 05-preflight.sh 10-install-wazuh-aio.sh 20-verify-wazuh.sh 30-first-alert-test.sh; do curl -fsSLO "$BASE/$f"; done
+sudo bash 05-preflight.sh --apply --yes   # disk data; tanpa disk baru, pemakaian ini akan berhenti sendiri
+sudo bash 10-install-wazuh-aio.sh      # pasang (4.14)
 sudo bash 20-verify-wazuh.sh           # bukti 2A
 sudo bash 30-first-alert-test.sh 3     # bukti 3
 ```
 
-Ketiga skrip sudah lolos `bash -n`; logika ekstraksi kata sandi dan penyaring alert
-sudah diuji dengan berkas tiruan berformat asli Wazuh (`indexer_username/indexer_password`,
-`rule.id/rule.level`, timestamp `+0700`).
+Verifikasi yang sudah dijalankan pada run 15 Des 2026 (bukan asumsi):
+
+| Yang diuji | Cara | Hasil |
+|---|---|---|
+| Sintaks keempat skrip | `bash -n` | lolos |
+| Deteksi disk `05-preflight.sh` | `--self-test` (fixture `lsblk -P` + `blkid`) | **6/6 lulus**: disk kosong dipilih, LVM tanpa disk kosong ditolak, disk berisi data ditolak, signature sisa ditolak, root di seluruh disk tidak diusulkan, kandidat terbesar dipilih |
+| Penamaan NVMe (`nvme0n1p1`) | fixture terpisah | induk terbaca `nvme0n1`, disk kosong `nvme1n1` terdeteksi |
+| Jalan nyata di Linux | Ubuntu 26.04 (WSL), mode periksa | skrip berjalan penuh: OS 26.04 → saran 4.14, gateway/DNS/unduhan OK, tidak mengusulkan disk sistem |
+| Gerbang versi installer | blok cek OS dijalankan untuk 4.9 / 4.13 / 4.14 / 4.15 | 4.9 & 4.13 → PERINGATAN, 4.14 & 4.15 → didukung |
+| Daftar OS resmi | unduh `wazuh-install.sh` 4.9 & 4.14, baca blok `check_dist` | 4.9 berhenti di 24.04 (baris 980–990); 4.14 memuat 26.04 (baris 1038–1048, daftar di 1051–1057) |
+| Logika ekstraksi kata sandi & penyaring alert (run sebelumnya) | berkas tiruan berformat asli Wazuh | lolos |
 
 Referensi:
 [1] https://documentation.wazuh.com/4.9/quickstart.html (kebutuhan 4 vCPU / 8 GiB / 50 GB,
 daftar OS, perintah `wazuh-install.sh -a`) ·
-[2] `wazuh-install.sh` 4.9 (`check_dist`, `checks_health`, opsi `-i`) ·
+[2] `wazuh-install.sh` 4.9 dan 4.14 (`check_dist`, `checks_health`, opsi `-i`) ·
 [3] konsol `fw-core` dan berkas `vmnetdhcp.conf`, `netmap.conf`, registry `VMnetConfig\vmnet11`.

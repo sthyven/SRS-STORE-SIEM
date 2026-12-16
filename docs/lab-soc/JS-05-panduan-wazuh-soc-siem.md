@@ -393,7 +393,7 @@ akses dari host memang jalur yang berbeda (lihat §6).
 Semua langkah di atas butuh **login ke dalam VM** (kata sandi VM hanya kamu yang
 tahu; jangan pernah menaruhnya di repo publik), dan langkah 5 butuh **hak Administrator Windows** (UAC untuk Virtual Network
 Editor). Karena itu run ini berhenti di: skrip siap pakai + diagnosis terverifikasi.
-Empat perintah setelah login menuntaskan seluruh lab, ditambah satu perintah di Windows:
+Lima perintah setelah login menuntaskan seluruh lab, ditambah satu perintah di Windows:
 
 ```bash
 BASE=https://raw.githubusercontent.com/sthyven/SRS-STORE-SIEM/main/docs/lab-soc/scripts

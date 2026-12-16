@@ -5,7 +5,8 @@ Isinya: kondisi lab yang **sudah saya periksa sendiri** (bukan asumsi), langkah 
 masih harus dikerjakan di dalam VM, cara membuka dashboard dari desktop Windows,
 dan pemetaan tiap langkah ke kolom bukti di lembar laporan JS-05.
 
-Pemeriksaan terakhir: **15 Des 2026, 22:27–22:45 WIB** (0 VM menyala; disk & vmx dibaca
+Pemeriksaan terakhir: **16 Des 2026, 23:50–24:00 WIB** (0 VM menyala; skrip 40 & 55
+ditambah dan diuji), **15 Des 2026, 22:27–22:45 WIB** (0 VM menyala; disk & vmx dibaca
 dari berkas) dan **15 Des 2026, 00:20–00:35 WIB** (saat itu 2 VM menyala).
 
 ---
@@ -199,7 +200,7 @@ Atau ambil langsung dari GitHub (repo publik, tanpa login) di dalam VM:
 
 ```bash
 BASE=https://raw.githubusercontent.com/sthyven/SRS-STORE-SIEM/main/docs/lab-soc/scripts
-for f in 05-preflight.sh 10-install-wazuh-aio.sh 20-verify-wazuh.sh 30-first-alert-test.sh; do curl -fsSLO "$BASE/$f"; done
+for f in 05-preflight.sh 10-install-wazuh-aio.sh 20-verify-wazuh.sh 30-first-alert-test.sh 40-isi-laporan.sh; do curl -fsSLO "$BASE/$f"; done
 sudo bash 05-preflight.sh                # diagnosis; tambahkan --apply --yes bila disk baru sudah ada
 sudo bash 10-install-wazuh-aio.sh        # pasang (WAZUH_VERSION bawaannya 4.14)
 ```
@@ -277,6 +278,24 @@ Dengan cara B semua paket melewati OPNsense, jadi **aturan dan log firewall bisa
 dijadikan bukti** (Firewall → Log Files → filter `10.10.11.10:443`). Ini nilai tambah
 untuk KM-1 dan lebih jujur daripada “dashboard terbuka” saja.
 
+### Cek cepat dari Windows (Bukti 2B)
+
+Setelah Cara A atau B, jalankan di **Git Bash** (bukan di dalam VM):
+
+```bash
+bash 55-check-host-access.sh              # atau: SIEM_IP=10.10.11.10 bash 55-check-host-access.sh
+```
+
+Skrip hanya membaca: adapter VMnet11, rute `10.10.11.0/24`, ping gateway, koneksi 443,
+dan kode HTTPS + judul halaman. Empat baris `OK` berarti jalur host → dashboard siap;
+kode `000` berarti belum ada jalur, `502/503` berarti dashboard belum siap.
+Baris terakhirnya langsung memberi kalimat yang dipakai untuk kolom `[isi]` nomor 7.
+Skrip ini **tidak** butuh Administrator dan tidak mengubah konfigurasi apa pun.
+
+> Kondisi 16 Des 2026 23:57 (dijalankan di host ini): 4 masalah — adapter VMnet11 tidak
+> ada, tidak ada rute, gateway tidak menjawab, 443 timeout. Artinya jalur desktop → SIEM
+> memang belum ada dan harus dibuat lewat Cara A/B di atas.
+
 > Web GUI OPNsense **tidak bisa** dibuka dari host lewat WAN (`https://192.168.84.132`
 > timeout — sudah saya uji). Konfigurasi firewall dilakukan dari **konsol VMware**
 > `fw-core` (menu OPNsense) atau setelah Cara A/B memberi host akses ke zona lab.
@@ -324,6 +343,33 @@ Untuk draf `JS-05 Milestone 2 Wazuh - Draf.docx`: isi `[isi]` hanya dari keluara
 atas. Yang **tidak** boleh diklaim sebelum terlihat: IP aktif, versi paket Wazuh,
 status layanan, dan rule id.
 
+### 8.1 Sebelas kolom `[isi]` dan pengisinya
+
+Draf docx punya **11 kolom bertanda `[isi]`**. Satu perintah di VM mencetak 10 di
+antaranya, bernomor sama dengan tabel ini:
+
+```bash
+sudo bash 40-isi-laporan.sh          # menulis /root/js-05-laporan-isi.txt
+```
+
+| No | Kolom di draf | Sumber nilai |
+|---|---|---|
+| 1 | Penjelasan 1A — IP aktual | `40-isi-laporan.sh` baris 1 (IP + antarmuka + gateway) |
+| 2 | Penjelasan 1A — Rilis Ubuntu | baris 2 (PRETTY_NAME + kernel) |
+| 3 | Penjelasan 1A — Versi paket Wazuh | baris 3 (versi manager/indexer/dashboard) |
+| 4 | Penjelasan 2A — manager | baris 4 (`is-active` + `is-enabled`) |
+| 5 | Penjelasan 2A — indexer | baris 5 |
+| 6 | Penjelasan 2A — dashboard | baris 6 |
+| 7 | Penjelasan 2A — akses HTTPS dari host analis | **dari Windows**: `55-check-host-access.sh` poin 4 |
+| 8 | Penjelasan 3 — waktu uji & zona waktu | baris 8 (dibaca dari `/root/js-05-alert-test.txt`) |
+| 9 | Penjelasan 3 — IP sumber / sumber log | baris 9 (agent.id 000 + lokasi log) |
+| 10 | Penjelasan 3 — timestamp alert | baris 10 (alert agent 000 terakhir) |
+| 11 | Penjelasan 3 — rule ID | baris 11 (rule id + level + deskripsi) |
+
+Bila baris 8–11 kosong, `30-first-alert-test.sh` belum dijalankan — jalankan dulu,
+lalu ulangi `40-isi-laporan.sh`. Nomor 7 tidak akan pernah terisi dari dalam VM:
+akses dari host memang jalur yang berbeda (lihat §6).
+
 ---
 
 ## 9. Kendala yang sudah terbukti + penyelesaian
@@ -347,27 +393,35 @@ status layanan, dan rule id.
 Semua langkah di atas butuh **login ke dalam VM** (kata sandi `stepen` hanya kamu yang
 tahu), dan langkah 5 butuh **hak Administrator Windows** (UAC untuk Virtual Network
 Editor). Karena itu run ini berhenti di: skrip siap pakai + diagnosis terverifikasi.
-Empat perintah setelah login menuntaskan seluruh lab:
+Empat perintah setelah login menuntaskan seluruh lab, ditambah satu perintah di Windows:
 
 ```bash
 BASE=https://raw.githubusercontent.com/sthyven/SRS-STORE-SIEM/main/docs/lab-soc/scripts
-for f in 05-preflight.sh 10-install-wazuh-aio.sh 20-verify-wazuh.sh 30-first-alert-test.sh; do curl -fsSLO "$BASE/$f"; done
+for f in 05-preflight.sh 10-install-wazuh-aio.sh 20-verify-wazuh.sh 30-first-alert-test.sh 40-isi-laporan.sh 55-check-host-access.sh; do curl -fsSLO "$BASE/$f"; done
 sudo bash 05-preflight.sh --apply --yes   # disk data; tanpa disk baru, pemakaian ini akan berhenti sendiri
 sudo bash 10-install-wazuh-aio.sh      # pasang (4.14)
 sudo bash 20-verify-wazuh.sh           # bukti 2A
 sudo bash 30-first-alert-test.sh 3     # bukti 3
+sudo bash 40-isi-laporan.sh            # nilai untuk 10 dari 11 kolom [isi]
 ```
 
-Verifikasi yang sudah dijalankan pada run 15 Des 2026 (bukan asumsi):
+Lalu di **Git Bash Windows** (setelah §6 Cara A/B): `bash 55-check-host-access.sh` —
+memberi nilai kolom `[isi]` nomor 7. Isi draf docx mengikuti tabel §8.1.
+
+Verifikasi yang sudah dijalankan pada run 15–16 Des 2026 (bukan asumsi):
 
 | Yang diuji | Cara | Hasil |
 |---|---|---|
-| Sintaks keempat skrip | `bash -n` | lolos |
+| Sintaks keenam skrip | `bash -n` | lolos |
 | Deteksi disk `05-preflight.sh` | `--self-test` (fixture `lsblk -P` + `blkid`) | **6/6 lulus**: disk kosong dipilih, LVM tanpa disk kosong ditolak, disk berisi data ditolak, signature sisa ditolak, root di seluruh disk tidak diusulkan, kandidat terbesar dipilih |
 | Penamaan NVMe (`nvme0n1p1`) | fixture terpisah | induk terbaca `nvme0n1`, disk kosong `nvme1n1` terdeteksi |
 | Jalan nyata di Linux | Ubuntu 26.04 (WSL), mode periksa | skrip berjalan penuh: OS 26.04 → saran 4.14, gateway/DNS/unduhan OK, tidak mengusulkan disk sistem |
 | Gerbang versi installer | blok cek OS dijalankan untuk 4.9 / 4.13 / 4.14 / 4.15 | 4.9 & 4.13 → PERINGATAN, 4.14 & 4.15 → didukung |
 | Daftar OS resmi | unduh `wazuh-install.sh` 4.9 & 4.14, baca blok `check_dist` | 4.9 berhenti di 24.04 (baris 980–990); 4.14 memuat 26.04 (baris 1038–1048, daftar di 1051–1057) |
+| `40-isi-laporan.sh` — pemilihan alert | 4 baris `alerts.json` tiruan (agent 000/001, dpkg/PAM/sudo) | memilih alert **agent 000 auth terakhir** (rule 5403, 23:50:07), bukan alert agent 001 atau alert dpkg yang lebih tua |
+| `40-isi-laporan.sh` — urutan & isi | dijalankan di Ubuntu 26.04 (WSL) | 11 baris bernomor keluar berurutan, `[isi]` 8–11 jujur "belum ada" saat alert belum ada; IP diambil dari antarmuka rute default (bukan `lo`) |
+| `55-check-host-access.sh` — kondisi nyata | dijalankan di host ini (16 Des 23:57) | 0 lulus / 4 masalah: adapter VMnet11 tidak ada, tidak ada rute, gateway diam, 443 timeout — sesuai diagnosis §0 |
+| `55-check-host-access.sh` — jalur sukses | `SIEM_IP=example.com` | TCP 443 + `HTTP 200` + judul halaman terbaca (membuktikan pembacaan kode HTTPS benar) |
 | Logika ekstraksi kata sandi & penyaring alert (run sebelumnya) | berkas tiruan berformat asli Wazuh | lolos |
 
 Referensi:

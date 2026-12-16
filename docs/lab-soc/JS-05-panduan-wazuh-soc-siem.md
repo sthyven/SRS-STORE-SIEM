@@ -23,7 +23,7 @@ dari berkas) dan **15 Des 2026, 00:20–00:35 WIB** (saat itu 2 VM menyala).
 | Adapter di Windows | hanya **VMnet1 (192.168.179.1)** dan **VMnet8 (192.168.84.1)** | `ipconfig` |
 | DHCP VMware | **tidak ada seksi vmnet11/12/13** di `vmnetdhcp.conf` → zona lab **tidak punya DHCP** | `C:\ProgramData\VMware\vmnetdhcp.conf` |
 | Konsekuensi | Setiap VM di zona SOC **wajib IP statis**; VM hasil Easy Install (yang mengharap DHCP) akan **tanpa IPv4** → `apt` gagal, dashboard tak ada | kombinasi 2 baris di atas |
-| VM `siem` (baru) | 4 vCPU, **20 GiB RAM**, **1 disk 20 GB** (≈21 GB), adapter VMnet11, dibuat 13 Des 22:28 lewat Easy Install Ubuntu 26.04, user `stepen` | `siem.vmx`, `siem.vmdk` (`8323072×5 + 327680` sektor) |
+| VM `siem` (baru) | 4 vCPU, **20 GiB RAM**, **1 disk 20 GB** (≈21 GB), adapter VMnet11, dibuat 13 Des 22:28 lewat Easy Install Ubuntu 26.04, akun yang dibuat saat instalasi | `siem.vmx`, `siem.vmdk` (`8323072×5 + 327680` sektor) |
 | VM `soc-siem` (lama) | 4 vCPU, **8 GiB RAM**, **1 disk 20 GiB** (`8323072×5 + 327680` sektor = 41.943.040 sektor), `scsi0:1` hanya vmdk **8 MB** (bukan disk data), Ubuntu terpasang sejak 23 Okt, adapter VMnet11, **mati** | `soc-siem.vmx`, deskriptor `Ubuntu 64-bit-cl1.vmdk` |
 | Disk data 60 GB | **belum ada di kedua VM** — klaim "dua disk 20 GiB + 60 GiB" pada draf laporan perlu dikoreksi atau disknya ditambahkan dulu | `grep scsi` pada `*.vmx` + deskriptor `.vmdk` |
 | Web GUI OPNsense dari host | **tidak terbuka**: `https://192.168.84.132` timeout 8 s (port 443 & 80 → kode `000`) | `curl -k` dari host |
@@ -390,8 +390,8 @@ akses dari host memang jalur yang berbeda (lihat §6).
 
 ## 10. Yang tidak bisa dikerjakan tanpa kamu
 
-Semua langkah di atas butuh **login ke dalam VM** (kata sandi `stepen` hanya kamu yang
-tahu), dan langkah 5 butuh **hak Administrator Windows** (UAC untuk Virtual Network
+Semua langkah di atas butuh **login ke dalam VM** (kata sandi VM hanya kamu yang
+tahu; jangan pernah menaruhnya di repo publik), dan langkah 5 butuh **hak Administrator Windows** (UAC untuk Virtual Network
 Editor). Karena itu run ini berhenti di: skrip siap pakai + diagnosis terverifikasi.
 Empat perintah setelah login menuntaskan seluruh lab, ditambah satu perintah di Windows:
 

@@ -89,6 +89,47 @@ getent hosts packages.wazuh.com   # DNS lewat Unbound di fw-core
 Kalau `ping 10.10.11.1` gagal: pastikan adapter VM = **Custom VMnet11**, dan `fw-core`
 menyala. Kalau DNS gagal tapi ping gateway lolos: `resolvectl dns <iface> 10.10.11.1`.
 
+### Kalau unduhan di VM gagal → `No such file or directory`
+
+Gejala: `sudo bash 20-verify-wazuh.sh` menjawab `bash: 20-verify-wazuh.sh: No such file
+or directory` padahal perintah `curl` di atasnya "diam saja". Sebabnya: `curl -sO` yang
+gagal **tidak menulis berkas** dan `-s` menyembunyikan pesan galatnya. Paling sering
+akarnya VM tidak punya rute internet setelah IP dibuat statis (gateway `10.10.11.1` /
+OPNsense belum meneruskan ke WAN, atau DNS belum jalan). Bedakan dengan tiga perintah
+ini **di dalam VM**:
+
+```bash
+ip -4 route show default                                                  # ada "default via 10.10.11.1"?
+getent hosts raw.githubusercontent.com                                    # keluar IP, atau kosong?
+curl -sS -o /dev/null -w '%{http_code}\n' https://raw.githubusercontent.com   # 200/301 = internet hidup
+```
+
+`Could not resolve host`, `Network is unreachable`, atau `000` = unduhan di VM memang
+tidak mungkin. **Lab tetap bisa diselesaikan** karena semua bukti bisa diambil tanpa
+internet — tempel isi skrip lewat clipboard:
+
+1. Di Windows (yang punya internet) buka halaman raw skripnya, mis.
+   `https://raw.githubusercontent.com/sthyven/SRS-STORE-SIEM/main/docs/lab-soc/scripts/25-bukti-offline.sh`
+2. **Ctrl+A** lalu **Ctrl+C**.
+3. Di terminal VM:
+
+```bash
+cat > /root/25.sh <<'EOF'
+# paste di sini (klik kanan atau Ctrl+Shift+V), Enter, lalu ketik EOF dan Enter
+EOF
+sudo bash /root/25.sh
+```
+
+Cara yang sama berlaku untuk skrip lain (`20-verify-wazuh.sh`, `30-first-alert-test.sh`,
+`40-isi-laporan.sh`) — cukup ganti nama berkasnya. Kalau clipboard VMware tidak
+nyambung: VM → Settings → Options → Guest Isolation → centang *Enable copy and paste*,
+atau pakai Shared Folders, atau ketik ulang perintah manual di §5 dan §7 (hanya
+beberapa baris).
+
+`25-bukti-offline.sh` mencetak nilai untuk **11 kolom `[isi]`** sekaligus status
+daemon/port, tanpa mengunduh apa pun. Internet hanya dibutuhkan lagi bila Wazuh
+**belum** terpasang (`apt`, installer) — untuk itu perbaiki dulu rute WAN `fw-core`.
+
 ---
 
 ## 3. Langkah 2 — cek/ tambah ruang disk (termasuk kasus `vgs: command not found`)
@@ -352,6 +393,23 @@ antaranya, bernomor sama dengan tabel ini:
 sudo bash 40-isi-laporan.sh          # menulis /root/js-05-laporan-isi.txt
 ```
 
+Kalau VM tidak punya internet (skrip tidak bisa diunduh), pakai varian tanpa unduhan:
+`sudo bash 25-bukti-offline.sh` — mencetak 11 nilai yang sama ke berkas yang sama
+(cara menempelkannya di §2).
+
+Setelah 11 nilai ada di berkas teks, pengisian dokumen bisa otomatis (tanpa klik satu
+per satu di Word) — jalankan di Git Bash Windows:
+
+```bash
+uv run --no-project --python 3.13 --with python-docx python 60-isi-docx.py \
+  "C:/Users/User/Downloads/JS-05 Milestone 2 Wazuh - Draf.docx" "C:/Users/User/Downloads/laporan-isi.txt" \
+  --hapus-catatan
+```
+
+Keluaran: `… - Draf - Terisi.docx` (draf asli tidak ditimpa). Skrip mengganti
+`[isi #1]`…`[isi #11]`, mempertahankan format run aslinya, dan melaporkan sisa penanda.
+Nilai nomor 7 bisa ditimpa langsung: `--isi 7 "HTTP 200 dari 10.10.11.50, judul halaman …"`.
+
 | No | Kolom di draf | Sumber nilai |
 |---|---|---|
 | 1 | Penjelasan 1A — IP aktual | `40-isi-laporan.sh` baris 1 (IP + antarmuka + gateway) |
@@ -385,6 +443,7 @@ akses dari host memang jalur yang berbeda (lihat §6).
 | `sudo vgs` → `command not found` | `vgs` berasal dari paket `lvm2`, yang tidak terpasang bila instalasi tidak memakai LVM (atau dipasang minimal) | cek `lsblk \| grep -i lvm`; bila ada LVM → `sudo apt install -y lvm2` lalu `sudo vgs`/`sudo lvs`; bila tidak ada → normal, pakai disk baru |
 | Ubuntu 26.04 diperingatkan installer 4.9 | 26.04 baru masuk daftar `check_dist` pada 4.14 | pasang dengan `WAZUH_VERSION=4.14` (bawaan skrip); 4.9 hanya untuk 20.04–24.04 |
 | Indexer cepat penuh | disk sistem 20 GB, dan **disk data 60 GB belum pernah ditambahkan** | tambah disk 60 GB → `05-preflight.sh --apply` atau `lvextend -r` |
+| `sudo bash 20-verify-wazuh.sh` → `No such file or directory` | `curl -sO` gagal tanpa suara (VM tanpa rute internet/DNS setelah IP statis), jadi tidak ada berkas yang dijalankan | cek `ip -4 route show default` + `getent hosts raw.githubusercontent.com`; bila kosong, tempel skrip lewat clipboard dan jalankan `25-bukti-offline.sh` (§2) |
 
 ---
 
@@ -397,7 +456,7 @@ Lima perintah setelah login menuntaskan seluruh lab, ditambah satu perintah di W
 
 ```bash
 BASE=https://raw.githubusercontent.com/sthyven/SRS-STORE-SIEM/main/docs/lab-soc/scripts
-for f in 05-preflight.sh 10-install-wazuh-aio.sh 20-verify-wazuh.sh 30-first-alert-test.sh 40-isi-laporan.sh 55-check-host-access.sh; do curl -fsSLO "$BASE/$f"; done
+for f in 05-preflight.sh 10-install-wazuh-aio.sh 20-verify-wazuh.sh 25-bukti-offline.sh 30-first-alert-test.sh 40-isi-laporan.sh 55-check-host-access.sh; do curl -fsSLO "$BASE/$f"; done
 sudo bash 05-preflight.sh --apply --yes   # disk data; tanpa disk baru, pemakaian ini akan berhenti sendiri
 sudo bash 10-install-wazuh-aio.sh      # pasang (4.14)
 sudo bash 20-verify-wazuh.sh           # bukti 2A
@@ -407,6 +466,10 @@ sudo bash 40-isi-laporan.sh            # nilai untuk 10 dari 11 kolom [isi]
 
 Lalu di **Git Bash Windows** (setelah §6 Cara A/B): `bash 55-check-host-access.sh` —
 memberi nilai kolom `[isi]` nomor 7. Isi draf docx mengikuti tabel §8.1.
+
+Bila `curl` di VM gagal (`No such file or directory`): tempel skripnya lewat clipboard
+(§2), lalu jalankan `sudo bash 25-bukti-offline.sh` — satu skrip tanpa unduhan yang
+langsung mencetak 11 nilai kolom `[isi]`.
 
 Verifikasi yang sudah dijalankan pada run 15–16 Des 2026 (bukan asumsi):
 
@@ -423,6 +486,11 @@ Verifikasi yang sudah dijalankan pada run 15–16 Des 2026 (bukan asumsi):
 | `55-check-host-access.sh` — kondisi nyata | dijalankan di host ini (16 Des 23:57) | 0 lulus / 4 masalah: adapter VMnet11 tidak ada, tidak ada rute, gateway diam, 443 timeout — sesuai diagnosis §0 |
 | `55-check-host-access.sh` — jalur sukses | `SIEM_IP=example.com` | TCP 443 + `HTTP 200` + judul halaman terbaca (membuktikan pembacaan kode HTTPS benar) |
 | Logika ekstraksi kata sandi & penyaring alert (run sebelumnya) | berkas tiruan berformat asli Wazuh | lolos |
+| `25-bukti-offline.sh` — sintaks & jalan nyata | `bash -n`, lalu dijalankan di Ubuntu 26.04 (WSL) tanpa Wazuh dan tanpa unduhan | 11 baris bernomor keluar ke `/root/js-05-laporan-isi.txt`; status jujur "TIDAK TERPASANG" |
+| `25-bukti-offline.sh` — pemilihan alert | `alerts.json` tiruan: agent 000 sudo 23:10, agent 000 auth 23:12, agent 001 dpkg 23:05 | memilih **5403 / 23:12:31** (agent 000 auth terbaru), bukan dpkg agent 001 |
+| Semua URL raw skrip | `curl -o /dev/null -w %{http_code}` dari host | 6/6 → **200** (jadi kegagalan `curl` di VM bukan 404 repo, melainkan jaringan VM) |
+| `60-isi-docx.py` — pengisian dokumen | draf asli + keluaran nyata `25-bukti-offline.sh` (nilai uji), `--hapus-catatan` | **11/11** penanda terisi, sisa `[isi` = 0, catatan status terhapus, Word membuka tanpa repair, ekspor PDF **4 halaman / 928 kata** (sebelumnya 934), tidak ada teks terpotong/tumpang tindih |
+| `60-isi-docx.py` — batas aman | tanpa `--hapus-catatan`; berkas nilai kurang | kalimat petunjuk `[isi #1]-[isi #11]` tidak ikut diganti (dilaporkan terpisah); nomor tanpa nilai → penanda dibiarkan + peringatan, exit code 2 |
 
 Referensi:
 [1] https://documentation.wazuh.com/4.9/quickstart.html (kebutuhan 4 vCPU / 8 GiB / 50 GB,

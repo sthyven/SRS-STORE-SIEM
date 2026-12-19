@@ -95,7 +95,8 @@ Dipakai setelah Ubuntu **dipasang ulang** (kondisi sekarang, §0.1). Perkiraan t
    *“Activation of network connection failed”*.
 4. Nyalakan **`soc-siem`**.
 
-**Langkah 1 — IP statis di guest** (rincian & triase di §2): `ip -br addr` harus
+**Langkah 1 — IP statis di guest** (rincian & triase di §2): `sudo bash 06-set-static-ip.sh`
+menulis netplan untuk antarmuka yang benar lalu memverifikasi. `ip -br addr` harus
 menunjukkan `10.10.11.10/24`, `ip -4 route show default` harus lewat `10.10.11.1`.
 
 **Langkah 2 — internet, bukan hanya IP** (ini yang paling sering terlewat):
@@ -114,10 +115,10 @@ interface WAN). **Jangan** lanjut ke instalasi selama angka ini bukan 200/301.
 
 ```bash
 BASE=https://raw.githubusercontent.com/sthyven/SRS-STORE-SIEM/main/docs/lab-soc/scripts
-for f in 05-preflight.sh 10-install-wazuh-aio.sh 20-verify-wazuh.sh 25-bukti-offline.sh 30-first-alert-test.sh 40-isi-laporan.sh; do
+for f in 06-set-static-ip.sh 05-preflight.sh 10-install-wazuh-aio.sh 20-verify-wazuh.sh 25-bukti-offline.sh 30-first-alert-test.sh 40-isi-laporan.sh; do
   curl -fsSLO "$BASE/$f" || echo "GAGAL: $f"
 done
-ls -l *.sh      # harus ada 6 berkas, bukan 0 byte
+ls -l *.sh      # harus ada 7 berkas, bukan 0 byte
 ```
 
 Kalau `curl` gagal: tempel lewat clipboard (§2, bagian *Kalau unduhan di VM gagal*).
@@ -177,6 +178,10 @@ Nomor 7 (akses dashboard dari host) diisi dari Windows:
 
 Login ke console VM di VMware, buka terminal.
 
+Cara tercepat (skrip mendeteksi antarmuka sendiri, menulis netplan, menerapkan, lalu
+memverifikasi): `sudo bash 06-set-static-ip.sh` — tambahkan `--dry-run` untuk melihat
+YAML-nya lebih dulu. Skrip menolak jalan di sesi live installer (`ubuntu@ubuntu`).
+
 **Ubuntu Desktop (NetworkManager / hasil Easy Install):**
 
 ```bash
@@ -192,6 +197,57 @@ sudo nmcli con up "Wired connection 1"
 ```bash
 sudo cp docs/lab-soc/scripts/00-netplan-static.yaml /etc/netplan/50-soc-siem.yaml  # sesuaikan ens33
 sudo netplan apply
+```
+
+### Kalau yang muncul `netplan-ens33:` dan `nmcli con mod` ditolak
+
+Di Ubuntu hasil instalasi baru, `nmcli -t -f NAME,DEVICE con show` sering hanya
+menampilkan `lo:lo` dan **`netplan-ens33:`** (kolom DEVICE kosong). Nama itu dibuat
+otomatis oleh netplan, dan `nmcli` bisa menolak mengubahnya:
+
+- `Error: unknown connection 'Wired connection 1'` → nama itu **tidak ada** di mesin ini;
+  jangan pakai contoh dari internet, pakai keluaran `con show`.
+- `Error: invalid <setting>.<property> 'ipv4'` → argumen `nmcli` terpotong (baris baru
+  setelah `ipv4`, atau tanda kutip tidak menutup). Satu baris utuh, tanpa backslash.
+- `Error: unknown connection 'ens33'` / `'netplan'` → itu nama **perangkat**, bukan nama
+  koneksi; yang benar `netplan-ens33`.
+
+Paling andal di mesin ber-netplan: ubah berkas netplan-nya, bukan lewat `nmcli`.
+
+```bash
+ls /etc/netplan/                       # mis. 50-cloud-init.yaml atau 01-network-manager-all.yaml
+sudo nano /etc/netplan/50-cloud-init.yaml
+```
+
+```yaml
+network:
+  version: 2
+  ethernets:
+    ens33:
+      dhcp4: false
+      addresses: [10.10.11.10/24]
+      routes:
+        - to: default
+          via: 10.10.11.1
+      nameservers:
+        addresses: [10.10.11.1]
+```
+
+```bash
+sudo chmod 600 /etc/netplan/*.yaml     # netplan menolak berkas yang world-readable
+sudo netplan apply
+```
+
+Perhatikan dua salah ketik yang mudah terjadi dan sudah pernah muncul di sesi ini:
+alamatnya **10.10.11.10** (bukan `10.10.10.11`), gateway **10.10.11.1**, dan
+alamat + prefix **/24** ikut ditulis.
+
+**Kalau prompt-nya `ubuntu@ubuntu`** (bukan nama pengguna kamu), berarti masih **sesi
+live installer**, bukan sistem yang sudah terpasang — apa pun yang diubah di sini hilang
+setelah reboot. Cek lalu selesaikan instalasi dulu:
+
+```bash
+[ -d /rofs ] && echo "SESI LIVE — belum terpasang"; lsblk -o NAME,SIZE,MOUNTPOINTS
 ```
 
 Verifikasi (harus lolos semua sebelum lanjut):
@@ -582,7 +638,8 @@ Urutan perintah setelah login ada di **§2.0** — ringkasnya:
 
 ```bash
 BASE=https://raw.githubusercontent.com/sthyven/SRS-STORE-SIEM/main/docs/lab-soc/scripts
-for f in 05-preflight.sh 10-install-wazuh-aio.sh 20-verify-wazuh.sh 25-bukti-offline.sh 30-first-alert-test.sh 40-isi-laporan.sh 55-check-host-access.sh; do curl -fsSLO "$BASE/$f"; done
+for f in 06-set-static-ip.sh 05-preflight.sh 10-install-wazuh-aio.sh 20-verify-wazuh.sh 25-bukti-offline.sh 30-first-alert-test.sh 40-isi-laporan.sh 55-check-host-access.sh; do curl -fsSLO "$BASE/$f"; done
+sudo bash 06-set-static-ip.sh          # IP statis 10.10.11.10/24 lewat netplan (idempoten)
 sudo bash 05-preflight.sh              # periksa ruang (dengan disk 60 GiB: langsung "ruang siap")
 sudo bash 10-install-wazuh-aio.sh      # pasang (4.14)
 sudo bash 20-verify-wazuh.sh           # bukti 2A

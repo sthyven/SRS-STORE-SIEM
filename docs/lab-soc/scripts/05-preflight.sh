@@ -351,6 +351,9 @@ if [[ -n "$CAND" ]]; then
   ok "kandidat disk data: /dev/$CAND ($(gb "${SIZE_OF[$CAND]}") GB, kosong)"
 elif [[ -n "${LVM_FREE:-}" ]]; then
   warn "tidak ada disk kosong; ruang bisa diambil dari LVM: sudo lvextend -r -L +40G <lv>"
+elif [[ "${FREE_GB:-0}" -ge "$MIN_FREE_GB" ]]; then
+  ok "tidak ada disk kosong, tetapi /var sudah punya ${FREE_GB} GB bebas (≥ ${MIN_FREE_GB} GB)"
+  info "disk data tambahan tidak perlu — langsung lanjut ke 10-install-wazuh-aio.sh"
 else
   warn "tidak ada disk kosong dan tidak ada ruang LVM."
   info "Tambahkan disk di VMware: VM -> Settings -> Add -> Hard Disk -> 60 GB -> OK,"
@@ -407,10 +410,11 @@ fi
 cat <<EOF
 
 Urutan lengkap setelah skrip ini:
-  sudo bash 05-preflight.sh --apply --yes     # siapkan disk data (sekali saja)
+$(if [[ -n "$CAND" ]]; then printf '  sudo bash 05-preflight.sh --apply --yes     # siapkan /dev/%s sebagai %s\n' "$CAND" "$MOUNT_POINT"; else printf '  (tidak ada disk data yang perlu disiapkan — lewati --apply)\n'; fi)
   sudo bash 10-install-wazuh-aio.sh           # WAZUH_VERSION=${WAZUH_VERSION}
   sudo bash 20-verify-wazuh.sh                # Bukti 2A -> /root/js-05-evidence.txt
   sudo bash 30-first-alert-test.sh 3          # Bukti 3  -> /root/js-05-alert-test.txt
+  sudo bash 25-bukti-offline.sh               # 11 nilai kolom [isi] (tanpa internet)
 
 Bukti 1A sudah tertulis di: ${REPORT}
 EOF

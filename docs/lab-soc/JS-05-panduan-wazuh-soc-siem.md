@@ -5,9 +5,27 @@ Isinya: kondisi lab yang **sudah saya periksa sendiri** (bukan asumsi), langkah 
 masih harus dikerjakan di dalam VM, cara membuka dashboard dari desktop Windows,
 dan pemetaan tiap langkah ke kolom bukti di lembar laporan JS-05.
 
-Pemeriksaan terakhir: **16 Des 2026, 23:50–24:00 WIB** (0 VM menyala; skrip 40 & 55
-ditambah dan diuji), **15 Des 2026, 22:27–22:45 WIB** (0 VM menyala; disk & vmx dibaca
-dari berkas) dan **15 Des 2026, 00:20–00:35 WIB** (saat itu 2 VM menyala).
+Pemeriksaan terakhir: **20 Des 2026, 00:15–00:40 WIB** (1 VM menyala: `soc-siem`, Ubuntu
+dipasang ulang), **16 Des 2026, 23:50–24:00 WIB** (0 VM menyala; skrip 40 & 55 ditambah
+dan diuji), **15 Des 2026, 22:27–22:45 WIB** (0 VM menyala; disk & vmx dibaca dari
+berkas) dan **15 Des 2026, 00:20–00:35 WIB** (saat itu 2 VM menyala).
+
+---
+
+## 0.1 Kondisi terbaru — Ubuntu `soc-siem` dipasang ulang (20 Des 2026)
+
+| Hal | Temuan | Bukti / cara cek |
+|---|---|---|
+| `soc-siem` | Ubuntu **dipasang ulang** 19 Des 23:24 → **instalasi Wazuh 18 Des hilang** (daemon `wazuh-apid/syscheckd/monitord/modulesd` yang sempat jalan sudah tidak ada) | `soc-siem.vmdk` berubah 19 Des 23:24; tangkapan layar konsol 20 Des menunjukkan desktop Ubuntu baru tanpa Wazuh |
+| Disk `soc-siem` | **satu disk 60 GiB** (`RW 125829120 SPARSE`), bukan lagi 20 GiB | deskriptor `soc-siem.vmdk` |
+| RAM `soc-siem` | **20.572 MB** — masih lebih besar dari RAM host (**15,67 GB**) | `memsize` di `soc-siem.vmx`, `/proc/meminfo` |
+| `fw-core` | **mati**; hanya `soc-siem` yang menyala | `vmrun list` |
+| Akibatnya di guest | notifikasi **“Connection failed — Activation of network connection failed”**; tanpa `fw-core` tidak ada gateway 10.10.11.1, jadi tidak ada rute WAN → `apt`, `getent`, dan `wazuh-install.sh` **tidak mungkin jalan** | tangkapan layar konsol `soc-siem` 20 Des 08:21 (waktu guest) |
+| VMware Tools | **tidak jalan** di guest: `vmrun getGuestIPAddress` → *Tools are not running*, `vmrun captureScreen` → *Anonymous guest operations are not allowed* | dua perintah itu dari host |
+| Artinya | IP guest **tidak bisa** dibaca dari Windows; semua bukti IP/status harus diambil di dalam guest (skrip 20/25) | — |
+
+**Urutan yang benar sekarang: nyalakan `fw-core` dulu, baru atur IP statis di guest.**
+Selama `fw-core` mati, semua galat jaringan di VM adalah efek samping, bukan masalah Wazuh.
 
 ---
 
@@ -50,9 +68,108 @@ Laporan JS-05 menyebut **`soc-siem`, 4 vCPU, 8 GiB RAM**. Jadi:
 Setelah memilih, **matikan/nonaktifkan yang lain** supaya tidak dua SIEM di satu zona
 dan tidak menghabiskan RAM host.
 
+> **Per 19–20 Des 2026** `soc-siem` sudah dipasang ulang Ubuntu 26.04 dengan **satu disk
+> 60 GiB**, jadi masalah "disk data belum ada" hilang. Dua hal yang masih harus
+> dibetulkan sebelum instalasi: turunkan RAM `soc-siem` **20.572 → 8.192 MB** (VM harus
+> dimatikan dulu) dan **nyalakan `fw-core`** (§0.1).
+
 > Catatan RAM: host hanya punya 14,9 GiB. Memberi 20 GiB ke satu VM membuat host
 > memindahkan halaman memori VM ke disk terus-menerus. 8 GiB (sesuai spesifikasi
 > Wazuh untuk 1–25 agen) sudah lebih dari cukup.
+
+---
+
+## 2.0 Urutan dari nol — Ubuntu baru, sekali jalan
+
+Dipakai setelah Ubuntu **dipasang ulang** (kondisi sekarang, §0.1). Perkiraan total
+60–90 menit; unduhan Wazuh ± 500 MB, installer ± 15–25 menit.
+
+**Langkah 0 — di Windows, sebelum menyentuh guest**
+
+1. `soc-siem` → **VM → Power → Shut Down Guest**. Jangan *Suspend*: perubahan RAM tidak
+   bisa dilakukan saat VM hidup.
+2. **VM → Settings → Memory → 8192 MB → OK.** (Sekarang 20.572 MB, sedangkan RAM host
+   15,67 GB → guest dipaksa swap, konsol terasa membeku.)
+3. Nyalakan **`fw-core` lebih dulu**, tunggu ± 60 detik sampai menu OPNsense muncul.
+   Tanpa ini gateway 10.10.11.1 tidak ada dan guest akan terus menampilkan
+   *“Activation of network connection failed”*.
+4. Nyalakan **`soc-siem`**.
+
+**Langkah 1 — IP statis di guest** (rincian & triase di §2): `ip -br addr` harus
+menunjukkan `10.10.11.10/24`, `ip -4 route show default` harus lewat `10.10.11.1`.
+
+**Langkah 2 — internet, bukan hanya IP** (ini yang paling sering terlewat):
+
+```bash
+ping -c2 10.10.11.1                                            # gateway hidup?
+getent hosts packages.wazuh.com                                # DNS jalan?
+curl -sS -o /dev/null -w '%{http_code}\n' https://packages.wazuh.com   # 200/301 = siap
+```
+
+`000`, `Could not resolve host`, atau timeout = WAN `fw-core` belum meneruskan. Perbaiki
+itu dulu (Interfaces → WAN harus dapat DHCP dari VMnet8, lalu Firewall → NAT → outbound
+interface WAN). **Jangan** lanjut ke instalasi selama angka ini bukan 200/301.
+
+**Langkah 3 — ambil skrip** (satu blok, dari dalam VM):
+
+```bash
+BASE=https://raw.githubusercontent.com/sthyven/SRS-STORE-SIEM/main/docs/lab-soc/scripts
+for f in 05-preflight.sh 10-install-wazuh-aio.sh 20-verify-wazuh.sh 25-bukti-offline.sh 30-first-alert-test.sh 40-isi-laporan.sh; do
+  curl -fsSLO "$BASE/$f" || echo "GAGAL: $f"
+done
+ls -l *.sh      # harus ada 6 berkas, bukan 0 byte
+```
+
+Kalau `curl` gagal: tempel lewat clipboard (§2, bagian *Kalau unduhan di VM gagal*).
+
+**Langkah 4 — ruang disk** (dengan disk 60 GiB sekarang biasanya langsung lolos):
+
+```bash
+df -h / ; sudo bash 05-preflight.sh          # mode periksa, tidak menulis apa pun
+```
+
+Skrip menjawab “ruang siap (… GB) — lanjut” bila bebas ≥ 40 GB. Karena root sudah 60 GiB,
+`--apply` (format disk baru) **tidak diperlukan** kecuali kamu memang menambah disk kedua.
+
+**Langkah 5 — pasang Wazuh 4.14**
+
+```bash
+sudo bash 10-install-wazuh-aio.sh            # WAZUH_VERSION=4.14 (Ubuntu 26.04)
+```
+
+Kata sandi admin dicetak di akhir dan disimpan di `/root/wazuh-install-files.tar` —
+**jangan** difoto bersama kata sandi terlihat (Bukti 1B harus disensor).
+Kalau terputus: `sudo bash ./wazuh-install.sh -u` lalu ulangi sekali.
+
+**Langkah 6 — verifikasi & alert pertama** (Bukti 2A dan 3)
+
+```bash
+sudo bash 20-verify-wazuh.sh                 # -> /root/js-05-evidence.txt
+sudo bash 30-first-alert-test.sh 3           # 3 percobaan sudo gagal -> /root/js-05-alert-test.txt
+```
+
+**Langkah 7 — nilai 11 kolom laporan**
+
+```bash
+sudo bash 25-bukti-offline.sh                # -> /root/js-05-laporan-isi.txt (11 baris)
+```
+
+Salin berkas itu ke Windows (clipboard/shared folder, mis. ke `C:/Users/User/Downloads/`),
+lalu di Git Bash:
+
+```bash
+cd C:/Users/User/Documents/web_app/docs/lab-soc/scripts
+uv run --no-project --python 3.13 --with python-docx python 60-isi-docx.py \
+  "C:/Users/User/Documents/soc/J4/JS-05 Milestone 2 Wazuh - Draf.docx" \
+  "C:/Users/User/Downloads/js-05-laporan-isi.txt" --hapus-catatan
+```
+
+Keluaran: `… - Draf - Terisi.docx` di folder yang sama (draf asli tidak ditimpa).
+Argumennya **posisional** (`docx` lalu `data`); tambahkan `--dry-run` untuk melihat
+pemetaan sebelum menulis, dan `--isi 7 "…"` untuk menimpa satu nomor.
+
+Nomor 7 (akses dashboard dari host) diisi dari Windows:
+`bash 55-check-host-access.sh` — hasilnya bisa ditimpa dengan `--isi 7 "…"`.
 
 ---
 
@@ -137,11 +254,15 @@ daemon/port, tanpa mengunduh apa pun. Internet hanya dibutuhkan lagi bila Wazuh
 Wazuh all-in-one menulis data indexer ke `/var/lib/wazuh-indexer`. Rekomendasi resmi
 **50 GB** untuk retensi 90 hari; disk 20 GB hanya cukup untuk lab sangat kecil.
 
-Ringkasan situasi di mesin ini (diperiksa 15 Des 2026): **tidak ada disk 60 GB** di
-`siem` maupun `soc-siem`. Keduanya hanya punya satu disk 20 GiB. Jadi ruang data harus
-diambil dari salah satu: (a) menambah disk 60 GB di VMware, atau (b) memperluas LVM
-bila instalasi memakai LVM. Keduanya dikerjakan otomatis oleh `05-preflight.sh`
-(lihat bawah) — tetapi hanya kalau disknya memang sudah ditambahkan atau ruang LVM-nya ada.
+Ringkasan situasi di mesin ini (diperiksa **20 Des 2026**): `soc-siem` kini punya **satu
+disk 60 GiB** hasil pemasangan ulang 19 Des, jadi `/var/lib/wazuh-indexer` mendapat ruang
+dari root itu (bebas ± 55 GB setelah Ubuntu terpasang) dan **disk data tambahan tidak
+wajib**. VM `siem` (20 GiB) sudah tidak dipakai — foldernya hanya menyisakan `_flp_dump`.
+
+Bila suatu saat disk hanya 20 GiB lagi, ruang data harus diambil dari salah satu:
+(a) menambah disk 60 GB di VMware, atau (b) memperluas LVM bila instalasi memakai LVM.
+Keduanya dikerjakan otomatis oleh `05-preflight.sh` (lihat bawah) — tetapi hanya kalau
+disknya memang sudah ditambahkan atau ruang LVM-nya ada.
 
 ### Mengapa `sudo vgs` menjawab `command not found`
 
@@ -452,16 +573,16 @@ akses dari host memang jalur yang berbeda (lihat §6).
 Semua langkah di atas butuh **login ke dalam VM** (kata sandi VM hanya kamu yang
 tahu; jangan pernah menaruhnya di repo publik), dan langkah 5 butuh **hak Administrator Windows** (UAC untuk Virtual Network
 Editor). Karena itu run ini berhenti di: skrip siap pakai + diagnosis terverifikasi.
-Lima perintah setelah login menuntaskan seluruh lab, ditambah satu perintah di Windows:
+Urutan perintah setelah login ada di **§2.0** — ringkasnya:
 
 ```bash
 BASE=https://raw.githubusercontent.com/sthyven/SRS-STORE-SIEM/main/docs/lab-soc/scripts
 for f in 05-preflight.sh 10-install-wazuh-aio.sh 20-verify-wazuh.sh 25-bukti-offline.sh 30-first-alert-test.sh 40-isi-laporan.sh 55-check-host-access.sh; do curl -fsSLO "$BASE/$f"; done
-sudo bash 05-preflight.sh --apply --yes   # disk data; tanpa disk baru, pemakaian ini akan berhenti sendiri
+sudo bash 05-preflight.sh              # periksa ruang (dengan disk 60 GiB: langsung "ruang siap")
 sudo bash 10-install-wazuh-aio.sh      # pasang (4.14)
 sudo bash 20-verify-wazuh.sh           # bukti 2A
 sudo bash 30-first-alert-test.sh 3     # bukti 3
-sudo bash 40-isi-laporan.sh            # nilai untuk 10 dari 11 kolom [isi]
+sudo bash 25-bukti-offline.sh          # 11 nilai kolom [isi] (dipakai 60-isi-docx.py)
 ```
 
 Lalu di **Git Bash Windows** (setelah §6 Cara A/B): `bash 55-check-host-access.sh` —
@@ -479,6 +600,7 @@ Verifikasi yang sudah dijalankan pada run 15–16 Des 2026 (bukan asumsi):
 | Deteksi disk `05-preflight.sh` | `--self-test` (fixture `lsblk -P` + `blkid`) | **6/6 lulus**: disk kosong dipilih, LVM tanpa disk kosong ditolak, disk berisi data ditolak, signature sisa ditolak, root di seluruh disk tidak diusulkan, kandidat terbesar dipilih |
 | Penamaan NVMe (`nvme0n1p1`) | fixture terpisah | induk terbaca `nvme0n1`, disk kosong `nvme1n1` terdeteksi |
 | Jalan nyata di Linux | Ubuntu 26.04 (WSL), mode periksa | skrip berjalan penuh: OS 26.04 → saran 4.14, gateway/DNS/unduhan OK, tidak mengusulkan disk sistem |
+| `05-preflight.sh` — root besar tanpa disk kosong (kasus `soc-siem` 60 GiB sekarang) | dijalankan 20 Des di Ubuntu 26.04 (WSL, root 955 GB bebas) | cabang baru: “tidak ada disk kosong, tetapi /var sudah punya 955 GB bebas (≥ 40 GB)” + “ruang siap” + saran melewati `--apply`; `--self-test` tetap 6/6 |
 | Gerbang versi installer | blok cek OS dijalankan untuk 4.9 / 4.13 / 4.14 / 4.15 | 4.9 & 4.13 → PERINGATAN, 4.14 & 4.15 → didukung |
 | Daftar OS resmi | unduh `wazuh-install.sh` 4.9 & 4.14, baca blok `check_dist` | 4.9 berhenti di 24.04 (baris 980–990); 4.14 memuat 26.04 (baris 1038–1048, daftar di 1051–1057) |
 | `40-isi-laporan.sh` — pemilihan alert | 4 baris `alerts.json` tiruan (agent 000/001, dpkg/PAM/sudo) | memilih alert **agent 000 auth terakhir** (rule 5403, 23:50:07), bukan alert agent 001 atau alert dpkg yang lebih tua |

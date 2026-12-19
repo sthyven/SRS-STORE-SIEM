@@ -523,13 +523,18 @@ per satu di Word) — jalankan di Git Bash Windows:
 
 ```bash
 uv run --no-project --python 3.13 --with python-docx python 60-isi-docx.py \
-  "C:/Users/User/Downloads/JS-05 Milestone 2 Wazuh - Draf.docx" "C:/Users/User/Downloads/laporan-isi.txt" \
+  "C:/Users/User/Documents/soc/J4/JS-05 Milestone 2 Wazuh - Draf.docx" "C:/Users/User/Downloads/js-05-laporan-isi.txt" \
   --hapus-catatan
 ```
 
 Keluaran: `… - Draf - Terisi.docx` (draf asli tidak ditimpa). Skrip mengganti
 `[isi #1]`…`[isi #11]`, mempertahankan format run aslinya, dan melaporkan sisa penanda.
 Nilai nomor 7 bisa ditimpa langsung: `--isi 7 "HTTP 200 dari 10.10.11.50, judul halaman …"`.
+
+Dua kalimat di draf **bukan penanda** dan harus diubah manual: (a) paragraf status
+“Status draf … tidak ada VM VMware yang berjalan …” (hilang dengan `--hapus-catatan`),
+dan (b) “satu disk sistem 20 GiB (disk data 60 GiB belum ditambahkan saat draf ini
+dibuat)” — sekarang **satu disk 60 GiB**, jadi ganti dengan “satu disk 60 GiB”.
 
 | No | Kolom di draf | Sumber nilai |
 |---|---|---|

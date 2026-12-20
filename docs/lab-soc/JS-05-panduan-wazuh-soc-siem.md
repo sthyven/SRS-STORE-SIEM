@@ -5,27 +5,54 @@ Isinya: kondisi lab yang **sudah saya periksa sendiri** (bukan asumsi), langkah 
 masih harus dikerjakan di dalam VM, cara membuka dashboard dari desktop Windows,
 dan pemetaan tiap langkah ke kolom bukti di lembar laporan JS-05.
 
-Pemeriksaan terakhir: **20 Des 2026, 00:15–00:40 WIB** (1 VM menyala: `soc-siem`, Ubuntu
+Pemeriksaan terakhir: **20 Des 2026, 23:10–23:40 WIB** (1 VM menyala: `soc-siem` dalam sesi live ISO;
+disk diperiksa langsung dengan `70-cek-disk-guest.py`), **20 Des 2026, 00:15–00:40 WIB** (Ubuntu
 dipasang ulang), **16 Des 2026, 23:50–24:00 WIB** (0 VM menyala; skrip 40 & 55 ditambah
 dan diuji), **15 Des 2026, 22:27–22:45 WIB** (0 VM menyala; disk & vmx dibaca dari
 berkas) dan **15 Des 2026, 00:20–00:35 WIB** (saat itu 2 VM menyala).
 
 ---
 
-## 0.1 Kondisi terbaru — Ubuntu `soc-siem` dipasang ulang (20 Des 2026)
+## 0.1 Kondisi terbaru (20 Des 2026, 23:10–23:40 WIB) — Ubuntu SUDAH terpasang, tetapi VM boot dari ISO
+
+Pemeriksaan pakai `70-cek-disk-guest.py` (membaca VMDK dari Windows, tanpa VMware Tools) + tangkapan konsol.
 
 | Hal | Temuan | Bukti / cara cek |
 |---|---|---|
-| `soc-siem` | Ubuntu **dipasang ulang** 19 Des 23:24 → **instalasi Wazuh 18 Des hilang** (daemon `wazuh-apid/syscheckd/monitord/modulesd` yang sempat jalan sudah tidak ada) | `soc-siem.vmdk` berubah 19 Des 23:24; tangkapan layar konsol 20 Des menunjukkan desktop Ubuntu baru tanpa Wazuh |
-| Disk `soc-siem` | **satu disk 60 GiB** (`RW 125829120 SPARSE`), bukan lagi 20 GiB | deskriptor `soc-siem.vmdk` |
-| RAM `soc-siem` | **20.572 MB** — masih lebih besar dari RAM host (**15,67 GB**) | `memsize` di `soc-siem.vmx`, `/proc/meminfo` |
-| `fw-core` | **mati**; hanya `soc-siem` yang menyala | `vmrun list` |
-| Akibatnya di guest | notifikasi **“Connection failed — Activation of network connection failed”**; tanpa `fw-core` tidak ada gateway 10.10.11.1, jadi tidak ada rute WAN → `apt`, `getent`, dan `wazuh-install.sh` **tidak mungkin jalan** | tangkapan layar konsol `soc-siem` 20 Des 08:21 (waktu guest) |
-| VMware Tools | **tidak jalan** di guest: `vmrun getGuestIPAddress` → *Tools are not running*, `vmrun captureScreen` → *Anonymous guest operations are not allowed* | dua perintah itu dari host |
-| Artinya | IP guest **tidak bisa** dibaca dari Windows; semua bukti IP/status harus diambil di dalam guest (skrip 20/25) | — |
+| **Ubuntu di disk `soc-siem`** | **SUDAH terpasang**: Ubuntu 26.04.1 LTS, hostname `stepen-VMware-Virtual-Platform`, satu-satunya user `stepen` (uid 1000), zona waktu Asia/Kuala_Lumpur, root ext4 60 GiB, GRUB terpasang (`bios_grub` sda1 + `/boot/grub/grub.cfg`), kernel `7.0.0-30-generic` | `python 70-cek-disk-guest.py info`; `var/log/installer/subiquity-server-info.log` berakhir `ApplicationState.DONE` |
+| **Sistem terpasang belum pernah di-boot** | `/var/log/wtmp` 0 byte, `/var/log/journal` kosong, `/home/stepen` hanya `.bashrc/.profile/.bash_logout`, `AccountsService/users` kosong | `70-cek-disk-guest.py info` + `ls` |
+| **VM yang menyala sekarang = sesi LIVE ISO**, bukan sistem terpasang | prompt `ubuntu@ubuntu: ~`, hostname `ubuntu`, desktop kosong tanpa ikon installer | tangkapan konsol 20 Des 23:12 & 23:26 |
+| Penyebabnya | **CD/DVD masih terpasang ISO** `ubuntu-26.04.1-desktop-amd64.iso` (`sata0:1`) + `autoinst.iso` (`sata0:0`) dan `floppy0` → BIOS boot dari CD | `soc-siem.vmx`; log VMware memuat `sata0:1.fileName = …ubuntu-26.04.1-desktop-amd64.iso` |
+| Akibatnya | semua yang diketik di sesi live (termasuk `sudo nano /etc/netplan/01-network-manager-all.yaml` yang terlihat di konsol 23:26) **hilang saat reboot**; `06-set-static-ip.sh` menolak jalan di sesi live (`/rofs` ada) | skrip 06 blok “0. live session” |
+| **Wazuh** | **belum ada**: `/var/ossec`, `/etc/wazuh-indexer`, `/etc/wazuh-dashboard` tidak ada; tidak ada paket `wazuh*` di `var/lib/dpkg/status` | `70-cek-disk-guest.py info` |
+| RAM `soc-siem` | **20.572 MB** vs RAM host **14,9 GiB (bebas ±1,0 GiB, beban 93 %)** → host swap terus | `memsize` di `soc-siem.vmx`; `probe_host_ram.py` |
+| `fw-core` | **mati**; hanya `soc-siem` yang menyala (kunci `fw-core.vmx.lck` basi, bukan VM hidup) | `vmrun list` |
+| VMware Tools | tetap **tidak jalan** → `vmrun getGuestIPAddress/captureScreen` ditolak | log VMware `VIX_E_TOOLS_NOT_RUNNING` |
 
-**Urutan yang benar sekarang: nyalakan `fw-core` dulu, baru atur IP statis di guest.**
-Selama `fw-core` mati, semua galat jaringan di VM adalah efek samping, bukan masalah Wazuh.
+**Tiga hal yang harus dibetulkan sebelum instalasi Wazuh (urutan penting):**
+
+1. Matikan `soc-siem`, lalu **VM → Settings → CD/DVD (SATA): hapus centang Connected + Connect at power on**; lakukan juga untuk **CD/DVD 2 (SATA)** (`autoinst.iso`). Kalau ISO dibiarkan terpasang, VM akan terus boot ke sesi live dan semua kerja hilang.
+2. Di jendela Settings yang sama: **Memory → 8192 MB**.
+3. Nyalakan **`fw-core` lebih dulu** (± 60 detik sampai menu OPNsense muncul), baru `soc-siem`. Tanpa `fw-core` gateway 10.10.11.1 tidak ada → `apt`, `getent`, `curl` mustahil jalan.
+
+Setelah boot benar, prompt menjadi **`stepen@stepen-VMware-Virtual-Platform`** (bukan `ubuntu@ubuntu`).
+Cara cepat memastikan sesi yang sedang jalan: `cat /etc/hostname` → `stepen-VMware-Virtual-Platform` = sistem terpasang; `ubuntu` = sesi live ISO.
+
+> Sebelumnya (20 Des 00:40) kondisi ini belum diketahui karena VMware Tools mati dan satu-satunya sumber
+> adalah tangkapan konsol; `70-cek-disk-guest.py` sekarang menjawabnya langsung dari disk.
+
+**Cara cek disk dari Windows tanpa boot (alat baru `70-cek-disk-guest.py`, hanya membaca):**
+
+```bash
+cd C:/Users/User/Documents/web_app/docs/lab-soc/scripts
+uv run --no-project --python 3.13 python 70-cek-disk-guest.py info
+uv run --no-project --python 3.13 python 70-cek-disk-guest.py ls  /etc/netplan
+uv run --no-project --python 3.13 python 70-cek-disk-guest.py cat /etc/hostname
+```
+
+Keluarannya: hostname, rilis, daftar user, ada/tidak `/var/ossec`, apakah `wtmp` sudah berisi
+(pernah login), dan apakah ada penanda sesi live. Skrip membaca VMDK sparse + GPT + ext4
+langsung, jadi tidak peduli VMware Tools mati.
 
 ---
 
@@ -86,18 +113,44 @@ Dipakai setelah Ubuntu **dipasang ulang** (kondisi sekarang, §0.1). Perkiraan t
 
 **Langkah 0 — di Windows, sebelum menyentuh guest**
 
-1. `soc-siem` → **VM → Power → Shut Down Guest**. Jangan *Suspend*: perubahan RAM tidak
-   bisa dilakukan saat VM hidup.
+1. `soc-siem` → **VM → Power → Shut Down Guest** (kalau yang tampil `ubuntu@ubuntu`, itu sesi live —
+   tidak ada yang perlu disimpan). Jangan *Suspend*: perubahan RAM tidak bisa dilakukan saat VM hidup.
 2. **VM → Settings → Memory → 8192 MB → OK.** (Sekarang 20.572 MB, sedangkan RAM host
    15,67 GB → guest dipaksa swap, konsol terasa membeku.)
-3. Nyalakan **`fw-core` lebih dulu**, tunggu ± 60 detik sampai menu OPNsense muncul.
+3. Masih di Settings: **CD/DVD (SATA) → hilangkan centang *Connected* dan *Connect at power on***;
+   ulangi untuk **CD/DVD 2 (SATA)** (`autoinst.iso`). Ini yang membuat VM selalu kembali ke sesi
+   live ISO: selama ISO `ubuntu-26.04.1-desktop-amd64.iso` terpasang, BIOS boot dari CD.
+4. Nyalakan **`fw-core` lebih dulu**, tunggu ± 60 detik sampai menu OPNsense muncul.
    Tanpa ini gateway 10.10.11.1 tidak ada dan guest akan terus menampilkan
    *“Activation of network connection failed”*.
-4. Nyalakan **`soc-siem`**.
+5. Nyalakan **`soc-siem`**. Kalau CD sudah dilepas, yang muncul adalah **layar login Ubuntu
+   dengan user `stepen`** (hostname `stepen-VMware-Virtual-Platform`), bukan desktop live.
+   Masuk dengan kata sandi yang kamu buat saat instalasi.
 
 **Langkah 1 — IP statis di guest** (rincian & triase di §2): `sudo bash 06-set-static-ip.sh`
 menulis netplan untuk antarmuka yang benar lalu memverifikasi. `ip -br addr` harus
 menunjukkan `10.10.11.10/24`, `ip -4 route show default` harus lewat `10.10.11.1`.
+Karena jaringan belum jalan, skrip belum bisa diunduh — tulis netplan dulu dengan blok ini:
+
+```bash
+sudo tee /etc/netplan/50-soc-siem.yaml >/dev/null <<'EOF'
+network:
+  version: 2
+  ethernets:
+    ens33:
+      dhcp4: false
+      dhcp6: false
+      addresses: [10.10.11.10/24]
+      routes:
+        - to: default
+          via: 10.10.11.1
+      nameservers:
+        addresses: [10.10.11.1]
+EOF
+sudo chmod 600 /etc/netplan/50-soc-siem.yaml
+sudo netplan apply
+ip -br addr show ens33        # harus 10.10.11.10/24
+```
 
 **Langkah 2 — internet, bukan hanya IP** (ini yang paling sering terlewat):
 
@@ -616,6 +669,7 @@ akses dari host memang jalur yang berbeda (lihat §6).
 
 | Gejala | Penyebab terverifikasi | Tindakan |
 |---|---|---|
+| Prompt `ubuntu@ubuntu`, `/etc/netplan` yang diedit hilang setelah reboot | VM **boot dari ISO** karena CD/DVD masih terpasang; sistem terpasang di disk (`stepen`) tidak pernah di-boot | matikan VM → Settings → CD/DVD (SATA) + CD/DVD 2 (SATA): hilangkan *Connected* & *Connect at power on* → nyalakan → login `stepen` |
 | Konsol Ubuntu sangat lambat / seolah mati | VM diberi 20 GiB RAM, host hanya 14,9 GiB (bebas 0,9 GiB) | matikan VM, turunkan RAM ke 8192 MB, nyalakan lagi |
 | VM tidak punya IP, `apt update` gagal | VMnet11 tanpa DHCP dan guest mengharap DHCP | IP statis 10.10.11.10/24 (langkah 1) |
 | Dashboard tidak bisa dibuka dari desktop | host tanpa adapter VMnet11 (`UseAdapter = 0`) | cara A/B (langkah 5) |
@@ -675,6 +729,7 @@ Verifikasi yang sudah dijalankan pada run 15–16 Des 2026 (bukan asumsi):
 | Semua URL raw skrip | `curl -o /dev/null -w %{http_code}` dari host | 6/6 → **200** (jadi kegagalan `curl` di VM bukan 404 repo, melainkan jaringan VM) |
 | `60-isi-docx.py` — pengisian dokumen | draf asli + keluaran nyata `25-bukti-offline.sh` (nilai uji), `--hapus-catatan` | **11/11** penanda terisi, sisa `[isi` = 0, catatan status terhapus, Word membuka tanpa repair, ekspor PDF **4 halaman / 928 kata** (sebelumnya 934), tidak ada teks terpotong/tumpang tindih |
 | `60-isi-docx.py` — batas aman | tanpa `--hapus-catatan`; berkas nilai kurang | kalimat petunjuk `[isi #1]-[isi #11]` tidak ikut diganti (dilaporkan terpisah); nomor tanpa nilai → penanda dibiarkan + peringatan, exit code 2 |
+| `70-cek-disk-guest.py` — baca disk tanpa VMware Tools | dijalankan di host ini 20 Des 23:3x pada `soc-siem.vmdk` yang sedang dipakai VM hidup | `info` → `stepen-VMware-Virtual-Platform`, Ubuntu 26.04.1, user `stepen`, `/var/ossec` tidak ada, `wtmp` 0 byte, tanpa penanda live; `cat /etc/netplan/01-network-manager-all.yaml` cocok dengan isi konsol |
 
 Referensi:
 [1] https://documentation.wazuh.com/4.9/quickstart.html (kebutuhan 4 vCPU / 8 GiB / 50 GB,

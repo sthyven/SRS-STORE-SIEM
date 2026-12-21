@@ -759,6 +759,11 @@ akses dari host memang jalur yang berbeda (lihat §6).
 
 ## 10. Yang tidak bisa dikerjakan tanpa kamu
 
+**Status 21 Des 23:30:** login ke VM **sudah berhasil** (desktop `stepen`, `wtmp` 384 byte) dan
+`fw-core` menyala — jadi blok di bawah tinggal dijalankan dari terminal di desktop VM. Yang tetap
+tidak bisa dikerjakan dari sini hanya pekerjaan **di dalam** sesi GUI/terminal itu sendiri
+(kata sandi `sudo` hanya kamu yang tahu).
+
 Semua langkah di atas butuh **login ke dalam VM** (kata sandi VM hanya kamu yang
 tahu; jangan pernah menaruhnya di repo publik), dan langkah 5 butuh **hak Administrator Windows** (UAC untuk Virtual Network
 Editor). Karena itu run ini berhenti di: skrip siap pakai + diagnosis terverifikasi.

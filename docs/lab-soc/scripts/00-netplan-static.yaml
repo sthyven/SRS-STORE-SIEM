@@ -1,10 +1,17 @@
 # /etc/netplan/50-soc-siem.yaml — IP statis Zona SOC (VMnet11)
 # GANTI "ens33" dengan nama antarmuka sebenarnya: ip -br link
-# Terapkan: sudo netplan apply   (lalu cek: ip -br addr)
+# Terapkan: sudo chmod 600 <file> && sudo netplan apply   (lalu cek: ip -br addr)
+#
+# PENTING (Ubuntu Desktop hasil instalasi baru, 21 Des 2026):
+#   Kunci `renderer: NetworkManager` HARUS ada di dalam stanza perangkat.
+#   Berkas bawaan 00-installer-config.yaml mendefinisikan ens33 tanpa renderer,
+#   sehingga tanpa baris ini netplan membuat konfigurasi untuk systemd-networkd
+#   yang TIDAK berjalan di desktop -> "netplan apply" sukses tetapi IP tidak ada.
 network:
   version: 2
   ethernets:
     ens33:
+      renderer: NetworkManager
       dhcp4: false
       dhcp6: false
       addresses:
@@ -13,5 +20,5 @@ network:
         - to: default
           via: 10.10.11.1
       nameservers:
-        addresses: [10.10.11.1]
+        addresses: [10.10.11.1, 1.1.1.1]
         search: [lab.local]

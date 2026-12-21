@@ -5,7 +5,8 @@ Isinya: kondisi lab yang **sudah saya periksa sendiri** (bukan asumsi), langkah 
 masih harus dikerjakan di dalam VM, cara membuka dashboard dari desktop Windows,
 dan pemetaan tiap langkah ke kolom bukti di lembar laporan JS-05.
 
-Pemeriksaan terakhir: **20 Des 2026, 23:10–23:40 WIB** (1 VM menyala: `soc-siem` dalam sesi live ISO;
+Pemeriksaan terakhir: **21 Des 2026, 23:10–23:30 WIB** (sistem terpasang di `soc-siem` **sudah boot dan login**
+`stepen`; `fw-core` menyala; RAM VM masih 20572 MB; lihat §0.1), **20 Des 2026, 23:10–23:40 WIB** (1 VM menyala: `soc-siem` dalam sesi live ISO;
 disk diperiksa langsung dengan `70-cek-disk-guest.py`), **20 Des 2026, 00:15–00:40 WIB** (Ubuntu
 dipasang ulang), **16 Des 2026, 23:50–24:00 WIB** (0 VM menyala; skrip 40 & 55 ditambah
 dan diuji), **15 Des 2026, 22:27–22:45 WIB** (0 VM menyala; disk & vmx dibaca dari
@@ -13,7 +14,70 @@ berkas) dan **15 Des 2026, 00:20–00:35 WIB** (saat itu 2 VM menyala).
 
 ---
 
-## 0.1 Kondisi terbaru (20 Des 2026, 23:10–23:40 WIB) — Ubuntu SUDAH terpasang, tetapi VM boot dari ISO
+## 0.1 Kondisi terbaru (21 Des 2026, 23:10–23:30 WIB) — sistem terpasang SUDAH boot, `fw-core` hidup
+
+| Hal | Temuan | Bukti / cara cek |
+|---|---|---|
+| **Sistem terpasang** | **boot normal** dan login sebagai `stepen` (desktop GNOME, wizard "Ready to go"); prompt `stepen@stepen-VMware-Virtual-Platform:~$` | tangkapan konsol 21 Des 23:16 & 23:19; `70-cek-disk-guest.py info` → `var/log/wtmp: 384 byte -> ADA login`, `var/log/journal` berisi direktori |
+| **`fw-core`** | **menyala**: LAN `em1` **10.10.11.1/24**, OPT1 `em2` 10.10.12.1/24, OPT2 `em3` 10.10.13.1/24, WAN `em0` DHCP **192.168.84.132/24** | konsol OPNsense (`vmrun start` + tab `fw-core`), menu "Enter an option:" |
+| **Wazuh** | **belum ada** — `/var/ossec`, `/etc/wazuh-indexer`, `/etc/wazuh-dashboard` tidak ada | `70-cek-disk-guest.py info` |
+| **CD/DVD** | **masih terpasang** (`sata0:0` = `autoinst.iso`, `sata0:1` = `ubuntu-26.04.1-desktop-amd64.iso`) → reboot masih bisa mendarat di sesi live ISO | `soc-siem.vmx` |
+| **RAM VM** | `memsize = "20572"` MB vs host **14,9 GiB** → turunkan ke **8192 MB** saat VM mati | `soc-siem.vmx` |
+| **netplan di sistem terpasang** | hanya dua berkas bawaan: `00-installer-config.yaml` (`ens33`, **tanpa** kunci `renderer`) dan `01-network-manager-all.yaml` (`renderer: NetworkManager`, tanpa `ethernets`). YAML statis **wajib** memuat `renderer: NetworkManager` **di dalam stanza perangkat** — tanpa itu netplan menghasilkan konfigurasi untuk `systemd-networkd` yang tidak berjalan di desktop, dan IP tidak pernah terpasang | `70-cek-disk-guest.py cat etc/netplan/00-installer-config.yaml`; skrip `06-set-static-ip.sh` sudah diperbaiki 21 Des |
+| **VMware Tools** | masih **tidak jalan** → `vmrun getGuestIPAddress/captureScreen` ditolak | log VMware |
+
+**Satu blok perintah yang masih harus dijalankan** (dari terminal di desktop `stepen`, saat `fw-core` sudah menyala):
+
+```bash
+# 1. IP statis zona SOC — 10.10.11.10/24, gateway & DNS 10.10.11.1
+sudo tee /etc/netplan/50-soc-siem.yaml >/dev/null <<'EOF'
+network:
+  version: 2
+  ethernets:
+    ens33:
+      renderer: NetworkManager
+      dhcp4: false
+      dhcp6: false
+      addresses: [10.10.11.10/24]
+      routes:
+        - to: default
+          via: 10.10.11.1
+      nameservers:
+        addresses: [10.10.11.1, 1.1.1.1]
+EOF
+sudo chmod 600 /etc/netplan/50-soc-siem.yaml && sudo netplan apply
+sleep 3; ip -br addr show ens33; ip -4 route show default
+ping -c2 10.10.11.1; getent hosts packages.wazuh.com          # dua-duanya harus menjawab
+```
+
+```bash
+# 2. unduh skrip + pasang Wazuh (15–25 menit, ±500 MB)
+BASE=https://raw.githubusercontent.com/sthyven/SRS-STORE-SIEM/main/docs/lab-soc/scripts
+mkdir -p ~/js05 && cd ~/js05
+for f in 05-preflight.sh 10-install-wazuh-aio.sh 20-verify-wazuh.sh 30-first-alert-test.sh 40-isi-laporan.sh; do
+  curl -fsSLO "$BASE/$f" || echo "GAGAL: $f"
+done
+sudo bash 05-preflight.sh
+sudo bash 10-install-wazuh-aio.sh
+sudo bash 20-verify-wazuh.sh
+sudo bash 30-first-alert-test.sh 3
+sudo bash 40-isi-laporan.sh; cat /root/js-05-laporan-isi.txt
+```
+
+Kalau `ping 10.10.11.1` gagal padahal `fw-core` menyala: cek di konsol OPNsense bahwa `em1` masih
+`10.10.11.1/24` dan aturan LAN→WAN mengizinkan keluar. Kalau `getent` gagal tapi ping jalan:
+DNS Unbound di `fw-core` mati (pakai `1.1.1.1` sementara sebagai pembanding).
+
+**Sesudah instalasi selesai (jangan lupa, butuh VM mati):**
+
+1. `soc-siem` → Power Off → **VM → Settings**: *CD/DVD (SATA)* dan *CD/DVD 2 (SATA)* → hapus centang
+   *Connected* + *Connect at power on*; *Memory* → **8192 MB**; *Options → Advanced* → Firmware tetap BIOS.
+2. Nyalakan `fw-core` dulu, baru `soc-siem`. Tanpa pencopotan ISO, reboot berikutnya bisa kembali ke
+   sesi live ISO dan pekerjaan di sistem terpasang terlihat "hilang".
+
+---
+
+## 0.1a Kondisi 20 Des 2026 (23:10–23:40 WIB) — Ubuntu SUDAH terpasang, tetapi VM boot dari ISO
 
 Pemeriksaan pakai `70-cek-disk-guest.py` (membaca VMDK dari Windows, tanpa VMware Tools) + tangkapan konsol.
 
@@ -268,8 +332,8 @@ otomatis oleh netplan, dan `nmcli` bisa menolak mengubahnya:
 Paling andal di mesin ber-netplan: ubah berkas netplan-nya, bukan lewat `nmcli`.
 
 ```bash
-ls /etc/netplan/                       # mis. 50-cloud-init.yaml atau 01-network-manager-all.yaml
-sudo nano /etc/netplan/50-cloud-init.yaml
+ls /etc/netplan/                       # mis. 00-installer-config.yaml + 01-network-manager-all.yaml
+sudo nano /etc/netplan/50-cloud-init.yaml   # atau berkas baru: 50-soc-siem.yaml
 ```
 
 ```yaml
@@ -277,14 +341,24 @@ network:
   version: 2
   ethernets:
     ens33:
+      renderer: NetworkManager        # WAJIB di Ubuntu Desktop (lihat catatan di bawah)
       dhcp4: false
+      dhcp6: false
       addresses: [10.10.11.10/24]
       routes:
         - to: default
           via: 10.10.11.1
       nameservers:
-        addresses: [10.10.11.1]
+        addresses: [10.10.11.1, 1.1.1.1]
 ```
+
+**Kenapa `renderer: NetworkManager` wajib (temuan 21 Des 2026):** di sistem hasil instalasi
+Ubuntu Desktop ada dua berkas bawaan — `00-installer-config.yaml` mendefinisikan `ens33`
+**tanpa** kunci `renderer`, dan `01-network-manager-all.yaml` hanya menulis
+`renderer: NetworkManager` tanpa `ethernets`. Kalau berkas statis baru tidak menyebut renderer
+per perangkat, netplan menyiapkan konfigurasi untuk **`systemd-networkd`** yang tidak berjalan di
+desktop: `netplan apply` bilang sukses, `ip -br addr` tetap kosong (gejalanya sama dengan
+"Activation of network connection failed" di pojok kanan atas).
 
 ```bash
 sudo chmod 600 /etc/netplan/*.yaml     # netplan menolak berkas yang world-readable

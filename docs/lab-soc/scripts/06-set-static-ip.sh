@@ -63,6 +63,7 @@ network:
   version: 2
   ethernets:
     $IFACE:
+      renderer: NetworkManager
       dhcp4: false
       dhcp6: false
       addresses: [$IPADDR]
@@ -108,6 +109,15 @@ sleep 2
 # ---------------------------------------------------------------- 4. verifikasi
 say "4/4 Verifikasi"
 ip -br addr show "$IFACE" | sed 's/^/          /'
+if systemctl is-active --quiet NetworkManager 2>/dev/null; then
+  ok "NetworkManager aktif (renderer YAML ini: NetworkManager)"
+  nmcli -t -f DEVICE,STATE,CONNECTION device status 2>/dev/null | sed 's/^/          /'
+else
+  warn "NetworkManager tidak aktif — kalau IP tetap kosong, ganti renderer ke networkd dan 'systemctl enable --now systemd-networkd'"
+fi
+if [[ -f /etc/netplan/00-installer-config.yaml ]] && grep -q "$IFACE" /etc/netplan/00-installer-config.yaml; then
+  warn "/etc/netplan/00-installer-config.yaml juga menyebut $IFACE (bawaan installer) — berkas 50 ini menang pada kunci yang sama, jadi tidak perlu dihapus"
+fi
 ROUTE=$(ip -4 route show default)
 [[ -n "$ROUTE" ]] && ok "rute default: $ROUTE" || warn "belum ada rute default (gateway $GW belum menjawab)"
 if ping -c2 -W2 "$GW" >/dev/null 2>&1; then

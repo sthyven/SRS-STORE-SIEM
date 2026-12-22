@@ -5,7 +5,8 @@ Isinya: kondisi lab yang **sudah saya periksa sendiri** (bukan asumsi), langkah 
 masih harus dikerjakan di dalam VM, cara membuka dashboard dari desktop Windows,
 dan pemetaan tiap langkah ke kolom bukti di lembar laporan JS-05.
 
-Pemeriksaan terakhir: **21 Des 2026, 23:10–23:30 WIB** (sistem terpasang di `soc-siem` **sudah boot dan login**
+Pemeriksaan terakhir: **22 Des 2026, 18:00 WIB** (kedua VM **di-suspend** 22 Des 01:42–01:43; perbaikan netplan
+yang dikirim 00:53 **belum pernah dijalankan** — lihat §0.2), **21 Des 2026, 23:10–23:30 WIB** (sistem terpasang di `soc-siem` **sudah boot dan login**
 `stepen`; `fw-core` menyala; RAM VM masih 20572 MB; lihat §0.1), **20 Des 2026, 23:10–23:40 WIB** (1 VM menyala: `soc-siem` dalam sesi live ISO;
 disk diperiksa langsung dengan `70-cek-disk-guest.py`), **20 Des 2026, 00:15–00:40 WIB** (Ubuntu
 dipasang ulang), **16 Des 2026, 23:50–24:00 WIB** (0 VM menyala; skrip 40 & 55 ditambah
@@ -14,7 +15,55 @@ berkas) dan **15 Des 2026, 00:20–00:35 WIB** (saat itu 2 VM menyala).
 
 ---
 
-## 0.1 Kondisi terbaru (21 Des 2026, 23:10–23:30 WIB) — sistem terpasang SUDAH boot, `fw-core` hidup
+## 0.2 Kondisi terbaru (22 Des 2026, 18:00 WIB) — VM di-suspend, perbaikan netplan belum pernah jalan
+
+Diperiksa dari disk `soc-siem.vmdk` (tanpa boot) + berkas VM di folder `Virtual Machines/soc-siem`:
+
+| Hal | Temuan | Bukti / cara cek |
+|---|---|---|
+| **`soc-siem`** | **di-suspend** 22 Des **01:43**, bukan dimatikan → `soc-siem-a2854060.vmss` + `soc-siem-a2854060.vmem` (21,5 GB) ada; `vmrun list` → **0 VM hidup** | `ls` folder VM (mtime 01:43); `vmware.log` → `Transitioned vmx/execState/val to suspended` |
+| **`fw-core`** | ikut **di-suspend** 22 Des **01:42** (`fw-core-c6541e33.vmss`, mem 4096) | folder `fw-core` |
+| **`/etc/netplan/50-soc-siem.yaml`** | **masih isi yang rusak**, 238 byte, terakhir ditulis **00:01:03** — baris `version: 2` hilang, `nameserevers`, `via: [10.10.11.1]` (list, harus skalar) | `70-cek-disk-guest.py cat` + jam inode (mtime/ctime 00:01:03, atime 00:01:07) |
+| **Perintah setelah itu** | auth.log tamu berhenti di `COMMAND=/usr/sbin/netplan apply` **00:43:26**; **tidak ada** sesi `sudo` lagi sesudahnya (01:21 & 01:41 hanya buka-kunci keyring) | `70-cek-disk-guest.py grep sudo /var/log/auth.log` |
+| **`/root`** | hanya dotfile — belum ada `*.sh` / `wazuh-install.sh` → Fase 2 belum mulai | `70-cek-disk-guest.py ls /root` |
+| **Wazuh** | **belum ada** (`/var/ossec`, `/etc/wazuh-*` tidak ada) | `70-cek-disk-guest.py info` |
+| **RAM / CD** | `memsize` tetap **20572 MB**, kedua ISO masih terpasang | `soc-siem.vmx` |
+
+Kenapa perbaikan belum masuk: perintah 00:43 berbentuk `sudo bash -c 'printf …' > /etc/netplan/…` —
+redirection `>` dijalankan **shell user**, jadi gagal *permission denied* sebelum `sudo` jalan; yang
+tercatat di auth.log hanya baris `sudo netplan apply` berikutnya. Perbaikan satu-baris yang dikirim
+00:53 ("`>` di dalam tanda kutip") **tidak pernah dieksekusi** — tidak ada jejak `sudo` sesudah 00:43:26.
+
+> Catatan jam: jam di log tamu (syslog/auth.log) dan mtime inode **numeriknya sama dengan WIB**
+> (tamu menuliskan waktu lokal seolah UTC), jadi tidak perlu dikonversi.
+
+**Langkah 0 — lebih rapi daripada 21 Des (dan tidak ada yang hilang dengan membuang suspend):**
+
+1. `soc-siem` (dan `fw-core`) di VMware → **VM → Power → Power Off** (bukan *Resume*; RAM 20,5 GB di
+   host 14,9 GiB bikin host swap). Isi memori suspend tidak menyimpan perbaikan netplan, jadi aman dibuang.
+2. `soc-siem` → **VM → Settings**: *Memory* → **8192 MB**; *CD/DVD (SATA)* & *CD/DVD 2 (SATA)* →
+   hilangkan centang **Connected** + **Connect at power on**; OK.
+3. Nyalakan **`fw-core` dulu** (±60 dtk), baru `soc-siem`, login `stepen`.
+
+**Langkah 1 — tulis netplan tanpa heredoc dan tanpa indentasi (satu baris, wajib copy-paste):**
+
+```bash
+echo bmV0d29yazoKICB2ZXJzaW9uOiAyCiAgZXRoZXJuZXRzOgogICAgZW5zMzM6CiAgICAgIHJlbmRlcmVyOiBOZXR3b3JrTWFuYWdlcgogICAgICBkaGNwNDogZmFsc2UKICAgICAgZGhjcDY6IGZhbHNlCiAgICAgIGFkZHJlc3NlczogWzEwLjEwLjExLjEwLzI0XQogICAgICByb3V0ZXM6CiAgICAgICAgLSB0bzogZGVmYXVsdAogICAgICAgICAgdmlhOiAxMC4xMC4xMS4xCiAgICAgIG5hbWVzZXJ2ZXJzOgogICAgICAgIGFkZHJlc3NlczogWzEwLjEwLjExLjEsIDEuMS4xLjFdCg== | base64 -d | sudo tee /etc/netplan/50-soc-siem.yaml >/dev/null && sudo chmod 600 /etc/netplan/50-soc-siem.yaml && sudo netplan apply && sleep 3 && ip -br addr show ens33 && ip -4 route show default && ping -c2 10.10.11.1 && getent hosts packages.wazuh.com && curl -sS -o /dev/null -w '%{http_code}\n' https://packages.wazuh.com
+```
+
+Blob itu = YAML di §2 (271 byte, sudah diuji `yaml.safe_load` + round-trip base64) — tidak ada baris
+ganda, jadi paste VMware tidak bisa merusak indentasi. `tee` yang di-`sudo` yang menulis berkas (bukan
+redirection shell), jadi tidak ada `Permission denied`. Kalau `base64` dianggap tidak ada, pakai
+perintah `sudo bash -c 'printf … > /etc/netplan/…'` (dengan `>` **di dalam** kutip) dari §2.
+
+Gate lanjut ke Fase 2: `ens33` = **10.10.11.10/24**, default via **10.10.11.1**, `ping` gateway
+menjawab, `getent` mengisi, `curl` = **200/301**. Sesudah itu blok `BASE=…` di §0.1 (unduh skrip →
+`05-preflight.sh` → `10-install-wazuh-aio.sh` → `20-verify-wazuh.sh` → `30-first-alert-test.sh 3` →
+`25-bukti-offline.sh`).
+
+---
+
+## 0.1 Kondisi 21 Des 2026 (23:10–23:30 WIB) — sistem terpasang SUDAH boot, `fw-core` hidup
 
 | Hal | Temuan | Bukti / cara cek |
 |---|---|---|
@@ -368,6 +417,20 @@ sudo netplan apply
 Perhatikan dua salah ketik yang mudah terjadi dan sudah pernah muncul di sesi ini:
 alamatnya **10.10.11.10** (bukan `10.10.10.11`), gateway **10.10.11.1**, dan
 alamat + prefix **/24** ikut ditulis.
+
+**Menulis berkas ini tanpa editor (paling tahan salah) — dipakai sejak 22 Des.** Paste ke konsol VMware
+mengacak indentasi dan pernah mengubah `via: 10.10.11.1` menjadi `via: [10.10.11.1]`; heredoc juga
+pernah kehilangan baris. Cara di bawah hanya **satu baris** tanpa kutip: isi YAML (271 byte, sama
+persis dengan blok di atas) di-`base64`, lalu `tee` yang di-`sudo` yang menulis berkas:
+
+```bash
+echo bmV0d29yazoKICB2ZXJzaW9uOiAyCiAgZXRoZXJuZXRzOgogICAgZW5zMzM6CiAgICAgIHJlbmRlcmVyOiBOZXR3b3JrTWFuYWdlcgogICAgICBkaGNwNDogZmFsc2UKICAgICAgZGhjcDY6IGZhbHNlCiAgICAgIGFkZHJlc3NlczogWzEwLjEwLjExLjEwLzI0XQogICAgICByb3V0ZXM6CiAgICAgICAgLSB0bzogZGVmYXVsdAogICAgICAgICAgdmlhOiAxMC4xMC4xMS4xCiAgICAgIG5hbWVzZXJ2ZXJzOgogICAgICAgIGFkZHJlc3NlczogWzEwLjEwLjExLjEsIDEuMS4xLjFdCg== | base64 -d | sudo tee /etc/netplan/50-soc-siem.yaml >/dev/null && sudo chmod 600 /etc/netplan/50-soc-siem.yaml && sudo netplan apply && sleep 3 && ip -br addr show ens33 && ip -4 route show default && ping -c2 10.10.11.1 && getent hosts packages.wazuh.com && curl -sS -o /dev/null -w '%{http_code}\n' https://packages.wazuh.com
+```
+
+Bila ingin memeriksa isinya dulu: `sudo cat /etc/netplan/50-soc-siem.yaml` (harus ada `version: 2`,
+`renderer: NetworkManager`, `via: 10.10.11.1` **tanpa** kurung siku, `nameservers` betul).
+Jangan menulis `sudo … > /etc/netplan/…` — `>` dijalankan shell user biasa dan langsung
+`Permission denied`; redirection harus di dalam `sudo bash -c '… > …'` (kalau memakai cara lama).
 
 **Kalau prompt-nya `ubuntu@ubuntu`** (bukan nama pengguna kamu), berarti masih **sesi
 live installer**, bukan sistem yang sudah terpasang — apa pun yang diubah di sini hilang
@@ -758,6 +821,13 @@ akses dari host memang jalur yang berbeda (lihat §6).
 ---
 
 ## 10. Yang tidak bisa dikerjakan tanpa kamu
+
+**Status 22 Des 18:00:** kedua VM **di-suspend** (01:42–01:43) dan perbaikan netplan yang dikirim 00:53
+**belum pernah dijalankan** (auth.log tamu berhenti di `sudo netplan apply` 00:43:26; berkas
+`50-soc-siem.yaml` masih 238 byte isi rusak dari 00:01:03). Tidak ada yang perlu diselamatkan dari
+memori suspend → **Power Off**, turunkan RAM ke 8192 MB + lepas kedua CD/DVD, nyalakan `fw-core` lalu
+`soc-siem`, lalu tempel **satu baris base64** di §0.2. Semua langkah sisanya (unduh skrip → preflight →
+instal Wazuh → verifikasi → alert → 11 nilai laporan) ada di §0.1.
 
 **Status 21 Des 23:30:** login ke VM **sudah berhasil** (desktop `stepen`, `wtmp` 384 byte) dan
 `fw-core` menyala — jadi blok di bawah tinggal dijalankan dari terminal di desktop VM. Yang tetap

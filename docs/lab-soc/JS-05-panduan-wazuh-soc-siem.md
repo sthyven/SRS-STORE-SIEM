@@ -5,13 +5,54 @@ Isinya: kondisi lab yang **sudah saya periksa sendiri** (bukan asumsi), langkah 
 masih harus dikerjakan di dalam VM, cara membuka dashboard dari desktop Windows,
 dan pemetaan tiap langkah ke kolom bukti di lembar laporan JS-05.
 
-Pemeriksaan terakhir: **22 Des 2026, 18:00 WIB** (kedua VM **di-suspend** 22 Des 01:42–01:43; perbaikan netplan
+Pemeriksaan terakhir: **25 Des 2026, 17:57 WIB** (vmx `soc-siem` sudah dirapikan dari Windows:
+RAM 8192, CD dicopot, suspend basi dipindah; cold boot **terbukti** sampai layar login `stepen` —
+netplan masih rusak, jadi Fase 2 belum jalan; lihat §0.3), **22 Des 2026, 18:00 WIB** (kedua VM **di-suspend** 22 Des 01:42–01:43; perbaikan netplan
 yang dikirim 00:53 **belum pernah dijalankan** — lihat §0.2), **21 Des 2026, 23:10–23:30 WIB** (sistem terpasang di `soc-siem` **sudah boot dan login**
 `stepen`; `fw-core` menyala; RAM VM masih 20572 MB; lihat §0.1), **20 Des 2026, 23:10–23:40 WIB** (1 VM menyala: `soc-siem` dalam sesi live ISO;
 disk diperiksa langsung dengan `70-cek-disk-guest.py`), **20 Des 2026, 00:15–00:40 WIB** (Ubuntu
 dipasang ulang), **16 Des 2026, 23:50–24:00 WIB** (0 VM menyala; skrip 40 & 55 ditambah
 dan diuji), **15 Des 2026, 22:27–22:45 WIB** (0 VM menyala; disk & vmx dibaca dari
 berkas) dan **15 Des 2026, 00:20–00:35 WIB** (saat itu 2 VM menyala).
+
+---
+
+## 0.3 Kondisi terbaru (25 Des 2026, 18:05 WIB) — VMware sudah dirapikan; tinggal SATU baris paste
+
+Dikerjakan 25 Des 18:01–18:05 dari Windows (tanpa masuk ke dalam VM):
+
+| Hal | Sekarang | Bukti / cara cek |
+|---|---|---|
+| **`soc-siem.vmx`** | `memsize = "8192"`; `sata0:0`, `sata0:1` (dua ISO) + `floppy0` **dicopot**; `checkpoint.vmState` dihapus | `soc-siem.vmx`; cadangan `soc-siem.vmx.bak-20261225-1805` |
+| **Suspend basi 22 Des** | `.vmss` + `.vmem` (21,5 GB) dipindah ke subfolder `suspend-lama-20261222/` → VMware tidak membacanya (state dianggap mati); 21,5 GB itu boleh dihapus kapan saja | isi folder VM |
+| **Cold boot diuji** | `vmrun start` 18:01 → **sampai layar login GDM `stepen`** (bukan live ISO; CD tidak ada) → VM **dibiarkan menyala** | tangkapan konsol VMware 18:03 (`soc-siem - VMware Workstation`, kartu login `stepen`) |
+| **`fw-core`** | tetap dalam suspend 22 Des 01:42 (state-nya sah, resume cepat) → **nyalakan ini dulu** | `fw-core.vmx` |
+| **netplan** | **masih isi rusak** 238 B, mtime 00:01:03; tak ada `sudo` sejak 22 Des 00:43:26 | `70-cek-disk-guest.py cat /etc/netplan/50-soc-siem.yaml` + mtime inode |
+| **Wazuh / /root** | belum ada (`/root` hanya dotfile) | `70-cek-disk-guest.py info`, `ls /root` |
+
+Yang saya ubah hanya berkas VM dari Windows (vmx + memindahkan state suspend) — bukan konsol
+di dalam VM. Langkah yang dulu dikerjakan tangan di dialog *Settings* VMware sekarang sudah beres.
+
+**Langkah 1 — di layar login `stepen`: nyalakan `fw-core`, login, lalu paste SATU baris ini** (±25 menit,
+satu kali ketik kata sandi sudo; sesudah itu tinggal tunggu):
+
+```bash
+echo bmV0d29yazoKICB2ZXJzaW9uOiAyCiAgZXRoZXJuZXRzOgogICAgZW5zMzM6CiAgICAgIHJlbmRlcmVyOiBOZXR3b3JrTWFuYWdlcgogICAgICBkaGNwNDogZmFsc2UKICAgICAgZGhjcDY6IGZhbHNlCiAgICAgIGFkZHJlc3NlczogWzEwLjEwLjExLjEwLzI0XQogICAgICByb3V0ZXM6CiAgICAgICAgLSB0bzogZGVmYXVsdAogICAgICAgICAgdmlhOiAxMC4xMC4xMS4xCiAgICAgIG5hbWVzZXJ2ZXJzOgogICAgICAgIGFkZHJlc3NlczogWzEwLjEwLjExLjEsIDEuMS4xLjFdCg== | base64 -d | sudo tee /etc/netplan/50-soc-siem.yaml >/dev/null && sudo chmod 600 /etc/netplan/50-soc-siem.yaml && sudo netplan apply; i=0; while [ $i -lt 20 ]; do ip -4 route show default | grep -q 10.10.11.1 && break; sleep 1; i=$((i+1)); done; ip -br addr show ens33 && ip -4 route show default && ping -c2 10.10.11.1 && getent hosts packages.wazuh.com && sudo bash -c 'curl -fsSL https://raw.githubusercontent.com/sthyven/SRS-STORE-SIEM/main/docs/lab-soc/scripts/15-jalankan-semua.sh -o /root/15.sh && bash /root/15.sh'
+```
+
+Urutan yang terjadi sendiri: tulis netplan (base64, 271 B, sudah diuji `yaml.safe_load` + round-trip) →
+`netplan apply` → tunggu rute `10.10.11.1` sampai 20 dtk → cetak `ip`/`ping`/`getent` → unduh
+`15-jalankan-semua.sh` → di dalamnya: `05-preflight.sh` → `10-install-wazuh-aio.sh` (15–25 mnt) →
+`20-verify-wazuh.sh` → `30-first-alert-test.sh 3` → `25-bukti-offline.sh` → `40-isi-laporan.sh` →
+cetak **11 nilai** lembar laporan di akhir (tersimpan juga di `/root/js05/LAPORAN-ISI.txt`, log di `/root/js05/jalankan.log`).
+
+Kalau rantai berhenti sebelum `sudo bash -c …` (paling sering: `ping 10.10.11.1` diam karena `fw-core`
+belum menyala, atau `getent` kosong karena DNS Unbound mati): nyalakan/perbaiki `fw-core`, lalu jalankan
+sisa Fase 2 tanpa mengulang netplan:
+
+```bash
+sudo bash -c 'curl -fsSL https://raw.githubusercontent.com/sthyven/SRS-STORE-SIEM/main/docs/lab-soc/scripts/15-jalankan-semua.sh -o /root/15.sh && bash /root/15.sh'
+```
 
 ---
 
@@ -344,9 +385,9 @@ Nomor 7 (akses dashboard dari host) diisi dari Windows:
 
 Login ke console VM di VMware, buka terminal.
 
-Cara tercepat (skrip mendeteksi antarmuka sendiri, menulis netplan, menerapkan, lalu
-memverifikasi): `sudo bash 06-set-static-ip.sh` — tambahkan `--dry-run` untuk melihat
-YAML-nya lebih dulu. Skrip menolak jalan di sesi live installer (`ubuntu@ubuntu`).
+> **25 Des:** jalur tercepat sekarang ada di **§0.3** — satu baris paste yang menulis netplan benar
+> (base64), menerapkan, memeriksa gate, lalu menjalankan `15-jalankan-semua.sh` (seluruh Fase 2).
+> Bagian di bawah tetap berlaku kalau ingin menulis YAML dengan tangan atau memakai `06-set-static-ip.sh`.
 
 **Ubuntu Desktop (NetworkManager / hasil Easy Install):**
 

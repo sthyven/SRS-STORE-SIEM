@@ -5,7 +5,8 @@ Isinya: kondisi lab yang **sudah saya periksa sendiri** (bukan asumsi), langkah 
 masih harus dikerjakan di dalam VM, cara membuka dashboard dari desktop Windows,
 dan pemetaan tiap langkah ke kolom bukti di lembar laporan JS-05.
 
-Pemeriksaan terakhir: **25 Des 2026, 17:57 WIB** (vmx `soc-siem` sudah dirapikan dari Windows:
+Pemeriksaan terakhir: **26 Des 2026, 18:20 WIB** (Wazuh 4.14.12 terpasang dan
+terverifikasi dari disk + tangkapan layar konsol; lihat §0.4), **25 Des 2026, 17:57 WIB** (vmx `soc-siem` sudah dirapikan dari Windows:
 RAM 8192, CD dicopot, suspend basi dipindah; cold boot **terbukti** sampai layar login `stepen` —
 netplan masih rusak, jadi Fase 2 belum jalan; lihat §0.3), **22 Des 2026, 18:00 WIB** (kedua VM **di-suspend** 22 Des 01:42–01:43; perbaikan netplan
 yang dikirim 00:53 **belum pernah dijalankan** — lihat §0.2), **21 Des 2026, 23:10–23:30 WIB** (sistem terpasang di `soc-siem` **sudah boot dan login**
@@ -53,6 +54,47 @@ sisa Fase 2 tanpa mengulang netplan:
 ```bash
 sudo bash -c 'curl -fsSL https://raw.githubusercontent.com/sthyven/SRS-STORE-SIEM/main/docs/lab-soc/scripts/15-jalankan-semua.sh -o /root/15.sh && bash /root/15.sh'
 ```
+
+---
+
+## 0.4 Kondisi terbaru (26 Des 2026, 18:20 WIB) — Wazuh 4.14.12 TERPASANG (dibaca dari disk)
+
+Dikerjakan kamu di konsol VM pada 25 Des 23:46 – 26 Des 00:43 WIB; saya verifikasi
+ulang dari `soc-siem.vmdk` (tanpa boot) + tangkapan layar konsol 25 Des 23:59.
+
+| Hal | Sekarang | Bukti |
+|---|---|---|
+| netplan | `50-soc-siem.yaml` **dihapus**; IP diatur `nmcli` → `/etc/netplan/90-NM-14f59568-….yaml` (NetworkManager) | **10.10.11.10/24** di ens33, gateway 10.10.11.1, DNS 1.1.1.1 + 8.8.8.8 |
+| Wazuh | **4.14.12-1** — manager, indexer, dashboard (+ filebeat) terpasang; ketiganya **enabled** dan `active` | `dpkg-query -W` (layar 23:59), `/var/lib/dpkg/status`, `multi-user.target.wants` |
+| Proses | `wazuh-remoted` (1514), `wazuh-apid`/`python3` (55000), `node` (443 di 0.0.0.0), `java` (9200 **loopback** saja) | `ss -ltnp` (layar 23:59) + berkas pid `/var/ossec/var/run` |
+| Alert | **83 alert** pertama, 25 Des 23:32:16 → 26 Des 00:10:57 WIB, semuanya `agent.id 000`, lokasi `journald` | `/var/ossec/logs/alerts/alerts.json` |
+| Agen | **belum ada** (`client.keys` kosong) | `/var/ossec/etc/client.keys` |
+| Syslog remote | **belum ada** — `<remote>` hanya `secure` 1514/tcp | `/var/ossec/etc/ossec.conf` |
+| Jam | zona waktu **Asia/Kuala_Lumpur (+08:00)** = 1 jam lebih maju dari WIB; chrony memakai pool internet | `/etc/timezone`, `/etc/chrony/sources.d/` |
+| RAM | `soc-siem` 8192 MB; VM di-**suspend** 26 Des 00:30 (`vmrun list` = 0) | `.vmss` + berkas vmx |
+
+**Sisa JS-05 (untuk laporan Pekan 5):** dua bukti belum ada — **2B** dashboard
+terbuka dari host (`https://10.10.11.10`, lihat §6) dan **3** alert uji yang
+disengaja (yang ada sekarang alert organik: rootcheck, dpkg, PAM, sudo). Nilai
+kolom `[isi]` yang sudah bisa dipakai:
+
+| No | Kolom | Nilai terverifikasi |
+|---|---|---|
+| 1 | IP aktual | `10.10.11.10/24` di `ens33`, gateway `10.10.11.1`, DNS `1.1.1.1`, `8.8.8.8` |
+| 2 | Rilis Ubuntu | Ubuntu **26.04.1 LTS** |
+| 3 | Versi paket Wazuh | `4.14.12-1` (manager, indexer, dashboard) |
+| 4 | manager | `active (running)`, enabled saat boot |
+| 5 | indexer | `active (running)`, enabled saat boot |
+| 6 | dashboard | `active (running)`, enabled saat boot |
+| 7 | HTTPS dari host analis | **belum diuji** — port 443 mendengarkan di `0.0.0.0`; jalankan §6 |
+| 8 | Waktu uji & zona waktu | alert `2026-12-26T00:32:16.815+0800` (25 Des 23:32:16 WIB), VM zona +08:00 |
+| 9 | IP sumber / sumber log | `agent.id 000` (manager sendiri), `location: journald` |
+| 10 | Timestamp alert | `2026-12-26T00:32:16.815+0800` = 25 Des 2026 23:32:16 WIB |
+| 11 | Rule ID | `502` level 3 — *Wazuh server started* (alert pertama); `5402` *Successful sudo to ROOT executed* juga sudah muncul |
+
+**Lanjutan (Pekan 6–7):** checkpoint **M3** — empat sumber log terpusat. Panduannya
+di `docs/lab-soc/P-07-panduan-m3-sumber-log.md` (skrip baru
+`scripts/80-siapkan-syslog-m3.py` untuk penerima syslog terbatas + rule 100200).
 
 ---
 

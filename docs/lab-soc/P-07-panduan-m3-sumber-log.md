@@ -432,6 +432,7 @@ dengan `creation.date` paling tua.
 | `scripts/82-m3-cek-waktu.sh` | tiap host Linux | bukti C-4: epoch UTC + zona waktu + status NTP (bandingkan `epoch=` antar host) |
 | `scripts/83-m3-syslog-negatif.sh` | host selain fw-core (`soc-ir`, `cli-lnx`) | bukti C-6: kirim syslog bertanda `M3-NEGATIF-<epoch>` lalu cetak cara cek penolakannya |
 | `scripts/84-m3-retensi.sh` | `soc-siem` (root) | bukti C-5: policy ISM, indeks alert urut `creation.date`, dokumen tertua, kapasitas disk |
+| `scripts/85-pasang-retensi-m3.py` | `soc-siem` (root) | tetapkan policy retensi 7 hari (ISM) + daftarkan indeks; `--apply` untuk menulis, tanpa itu dry-run |
 | `scripts/20-verify-wazuh.sh` | `soc-siem` | status 3 layanan (Bukti 2A) |
 | `scripts/70-cek-disk-guest.py` | Windows | baca disk guest tanpa boot (fakta §0) |
 
